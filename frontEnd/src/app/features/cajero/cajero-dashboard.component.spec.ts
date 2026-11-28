@@ -236,6 +236,10 @@ describe('CajeroDashboardComponent', () => {
       ticket.value = 'POL-12';
       ticket.dispatchEvent(new Event('input'));
       fixture.detectChanges();
+      expect(motivo()?.textContent).toContain('Abre la caja antes de cobrar en efectivo.');
+
+      abrirCaja();
+      fixture.detectChanges();
       expect(motivo()?.textContent).toContain('no cubre el total');
 
       const efectivo = fixture.nativeElement.querySelector('input[type="number"]') as HTMLInputElement;
@@ -312,6 +316,17 @@ describe('CajeroDashboardComponent', () => {
 
       expect(notify.showSuccess).toHaveBeenCalled();
       expect(notify.showError).toHaveBeenCalledWith('No se emitió la boleta', jasmine.stringMatching(/finance caído/));
+    });
+
+    it('llamadas: para RECOJO_EN_TIENDA no emite boleta al confirmar llamada (se emite al entregar)', () => {
+      const pendiente = orden({ id: '44', codigoSeguimiento: 'POL-44', tipo: 'RECOJO_EN_TIENDA', estado: 'PENDIENTE_CONFIRMACION' });
+      spyOn(ordersService, 'confirmarLlamada').and.returnValue(of({ ...pendiente, estado: 'RECIBIDO' as never }));
+      const emitirSpy = spyOn(financeService, 'emitirComprobante');
+
+      component.confirmarLlamadaPedido(pendiente);
+
+      expect(notify.showSuccess).toHaveBeenCalled();
+      expect(emitirSpy).not.toHaveBeenCalled();
     });
 
     it('llamadas: registrar "no contesta" y cancelar muestran el motivo del backend', () => {
