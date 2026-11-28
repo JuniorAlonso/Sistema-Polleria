@@ -2,16 +2,23 @@ package com.sistema.polleria.facturacion.controller;
 
 import com.sistema.polleria.facturacion.service.AccesoRechazadoInternoException;
 import com.sistema.polleria.facturacion.service.CertificadoSunatException;
+import com.sistema.polleria.facturacion.service.ConfiguracionNoDisponibleException;
+import com.sistema.polleria.facturacion.service.ReautenticacionFallidaException;
 import com.sistema.polleria.facturacion.service.ServiciosInternos;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -73,6 +80,38 @@ public class GlobalExceptionHandler {
         return respuesta(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
+    @ExceptionHandler(ConfiguracionNoDisponibleException.class)
+    public ResponseEntity<Map<String, String>> configuracionFaltante(ConfiguracionNoDisponibleException e) {
+        log.warn("Configuración SUNAT incompleta: {}", e.getMessage());
+        return respuesta(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(ReautenticacionFallidaException.class)
+    public ResponseEntity<Map<String, String>> reautenticacion(ReautenticacionFallidaException e) {
+        HttpStatus status = e.getStatus() == 429 ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.FORBIDDEN;
+        return respuesta(status, e.getMessage());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, String>> archivoGrande(MaxUploadSizeExceededException e) {
+        return respuesta(HttpStatus.PAYLOAD_TOO_LARGE, "El archivo pesa demasiado para ser un certificado (máximo 50 KB)");
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<Map<String, String>> faltaParametro(Exception e) {
+        return respuesta(HttpStatus.BAD_REQUEST, "Faltan datos en la solicitud: " + e.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> cuerpoInvalido(HttpMessageNotReadableException e) {
+        return respuesta(HttpStatus.BAD_REQUEST, "El cuerpo de la solicitud no es un JSON válido");
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> edicionConcurrente(ObjectOptimisticLockingFailureException e) {
+        return respuesta(HttpStatus.CONFLICT, "Otro administrador cambió la configuración al mismo tiempo. Recarga e inténtalo de nuevo.");
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> integridad(DataIntegrityViolationException e) {
         String detalle = e.getMostSpecificCause() != null ? e.getMostSpecificCause().getMessage() : e.getMessage();
@@ -85,7 +124,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> sinPermiso(AccessDeniedException e) {
-        return respuesta(HttpStatus.FORBIDDEN, "Solo ADMIN o CAJERO pueden usar la facturación electrónica");
+        return respuesta(HttpStatus.FORBIDDEN, "No tienes permiso para esta acción de facturación electrónica"
+                + " (la configuración SUNAT es solo para ADMIN)");
     }
 
     @ExceptionHandler(Exception.class)

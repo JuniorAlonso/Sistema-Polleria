@@ -14,6 +14,7 @@ import { CashOpenModalComponent } from '../../components/finanzas/cash-open-moda
 import { CashCloseModalComponent } from '../../components/finanzas/cash-close-modal.component';
 import { CashMovementModalComponent } from '../../components/finanzas/cash-movement-modal.component';
 import { SunatBillingPanelComponent } from '../../components/finanzas/sunat-billing-panel.component';
+import { SunatConfiguracionPanelComponent } from '../../components/finanzas/sunat-configuracion-panel.component';
 import { CajeroCobroRepartidorModalComponent } from '../../../cajero/components/cajero-cobro-repartidor-modal.component';
 import { RepartidoresService } from '../../../../core/services/repartidores.service';
 
@@ -30,6 +31,7 @@ import { RepartidoresService } from '../../../../core/services/repartidores.serv
     CashCloseModalComponent,
     CashMovementModalComponent,
     SunatBillingPanelComponent,
+    SunatConfiguracionPanelComponent,
     CajeroCobroRepartidorModalComponent
   ],
   host: { class: 'contents' },
@@ -56,6 +58,17 @@ import { RepartidoresService } from '../../../../core/services/repartidores.serv
         >
           Facturación SUNAT
         </button>
+        <button
+          type="button"
+          (click)="vistaActiva.set('CONFIG_SUNAT')"
+          data-testid="tab-config-sunat"
+          class="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+          [ngClass]="vistaActiva() === 'CONFIG_SUNAT'
+            ? 'bg-polleria-gold text-slate-950'
+            : 'bg-white/5 text-slate-300 hover:bg-white/10'"
+        >
+          Configuración SUNAT
+        </button>
       </div>
 
       @if (vistaActiva() === 'CAJA') {
@@ -74,6 +87,8 @@ import { RepartidoresService } from '../../../../core/services/repartidores.serv
         />
 
         <app-cash-movements-table [movimientos]="financeService.movimientos()" />
+      } @else if (vistaActiva() === 'CONFIG_SUNAT') {
+        <app-sunat-configuracion-panel />
       } @else {
         <app-sunat-billing-panel
           [comprobantesEmitidos]="comprobantesEmitidos()"
@@ -140,7 +155,7 @@ export class AdminFinanzasPage implements OnInit {
   readonly repartidoresService = inject(RepartidoresService);
   readonly notify = inject(NotificationService);
 
-  readonly vistaActiva = signal<'CAJA' | 'SUNAT'>('CAJA');
+  readonly vistaActiva = signal<'CAJA' | 'SUNAT' | 'CONFIG_SUNAT'>('CAJA');
   readonly comprobantesEmitidos = signal<BackendComprobanteResponse[]>([]);
   readonly cargandoComprobantes = signal<boolean>(false);
   readonly errorComprobantes = signal<string | null>(null);

@@ -10,3 +10,5 @@ certificado/
 
 # Excepción: certificado autofirmado SOLO para pruebas unitarias
 !src/test/resources/certificado-prueba.p12
+# Certificados autofirmados SOLO para pruebas unitarias (sin valor tributario)
+!src/test/resources/certificado-ruc-*.p12

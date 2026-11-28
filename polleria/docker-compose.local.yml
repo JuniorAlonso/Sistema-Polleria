@@ -278,7 +278,7 @@ services:
       SUNAT_CERT_RUTA: ${SUNAT_CERT_RUTA:-/app/certificado/certificado-beta.p12}
       SUNAT_CERT_PASSWORD: ${SUNAT_CERT_PASSWORD:-}
       SUNAT_FIRMA_ALGORITMO: ${SUNAT_FIRMA_ALGORITMO:-SHA1}
-      SUNAT_RUC: ${SUNAT_RUC:-20608945123}
+      SUNAT_RUC: ${SUNAT_RUC:-20000000001}
       SUNAT_RAZON_SOCIAL: ${SUNAT_RAZON_SOCIAL:-POLLERIA SAN POLLO DE ICA S.A.C.}
       SUNAT_NOMBRE_COMERCIAL: ${SUNAT_NOMBRE_COMERCIAL:-POLLERIA SAN POLLO DE ICA}
       SUNAT_DIRECCION: ${SUNAT_DIRECCION:-AV. SAN MARTIN 456}
@@ -286,11 +286,17 @@ services:
       SUNAT_DEPARTAMENTO: ${SUNAT_DEPARTAMENTO:-ICA}
       SUNAT_PROVINCIA: ${SUNAT_PROVINCIA:-ICA}
       SUNAT_DISTRITO: ${SUNAT_DISTRITO:-ICA}
+      # Configuración SUNAT desde la web: cifra certificado/clave SOL y verifica la contraseña del ADMIN
+      SUNAT_CLAVE_CIFRADO: ${SUNAT_CLAVE_CIFRADO:-}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Defina INTERNAL_API_KEY en .env}
     volumes:
       - ./facturacion-sunat-service/certificado:/app/certificado:ro
     depends_on:
       postgres:
         condition: service_healthy
+      auth-service:
+        condition: service_started
       finance-service:
         condition: service_started
       orders-service:

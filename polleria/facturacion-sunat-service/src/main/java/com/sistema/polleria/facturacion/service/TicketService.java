@@ -8,6 +8,7 @@ import com.sistema.polleria.facturacion.entity.EnvioSunat;
 import com.sistema.polleria.facturacion.sunat.DocumentoVenta;
 import com.sistema.polleria.facturacion.sunat.Emisor;
 import com.sistema.polleria.facturacion.sunat.NumeroALetras;
+import com.sistema.polleria.facturacion.sunat.ProveedorSunat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -30,7 +31,19 @@ public class TicketService {
     private static final DateTimeFormatter FECHA_TICKET = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
-    private final Emisor emisor;
+    private final ProveedorSunat proveedor;
+
+    /**
+     * RUC con el que se EMITIÓ el comprobante (sale del nombre del archivo RUC-TIPO-SERIE-NUMERO).
+     * Así, si luego se cambia el RUC desde la web, los tickets antiguos siguen mostrando el correcto.
+     */
+    static String rucDelComprobante(EnvioSunat e, Emisor actual) {
+        String archivo = e.getNombreArchivo();
+        if (archivo != null && archivo.length() > 11 && archivo.charAt(11) == '-' && archivo.substring(0, 11).matches("\\d{11}")) {
+            return archivo.substring(0, 11);
+        }
+        return actual.ruc();
+    }
 
     public String contenidoQr(EnvioSunat e) {
         if (e.getSerieNumero() == null || !e.getSerieNumero().contains("-")) {
@@ -43,7 +56,7 @@ public class TicketService {
         String numDoc = e.getClienteNumDoc() == null ? "-" : e.getClienteNumDoc();
         String hash = e.getHash() == null ? "" : e.getHash();
         return String.join("|",
-                emisor.ruc(), tipo, serieNumero[0], serieNumero[1],
+                rucDelComprobante(e, proveedor.emisor()), tipo, serieNumero[0], serieNumero[1],
                 dos(e.getTotalIgv()), dos(e.getTotal()),
                 fecha.format(FECHA_QR),
                 tipoDoc, numDoc, hash) + "|";
@@ -71,6 +84,7 @@ public class TicketService {
     }
 
     public String html(EnvioSunat e, List<DocumentoVenta.Linea> lineas) {
+        Emisor emisor = proveedor.emisor();
         boolean factura = "FACTURA".equals(e.getTipo());
         String titulo = factura ? "FACTURA ELECTRÓNICA" : "BOLETA DE VENTA ELECTRÓNICA";
         String tipoDoc = e.getClienteTipoDoc() == null ? "-" : e.getClienteTipoDoc();
@@ -116,7 +130,7 @@ public class TicketService {
                 </body></html>
                 """.formatted(
                 h(e.getSerieNumero()),
-                h(emisor.nombreComercial()), h(emisor.razonSocial()), h(emisor.ruc()), h(emisor.direccion()),
+                h(emisor.nombreComercial()), h(emisor.razonSocial()), h(rucDelComprobante(e, emisor)), h(emisor.direccion()),
                 titulo, h(e.getSerieNumero()),
                 fechaSegura(e).format(FECHA_TICKET), tipoDocCliente, h(e.getClienteNumDoc()), h(e.getClienteNombre()),
                 e.getClienteDireccion() == null || e.getClienteDireccion().isBlank() ? "" : "Dirección: " + h(e.getClienteDireccion()),

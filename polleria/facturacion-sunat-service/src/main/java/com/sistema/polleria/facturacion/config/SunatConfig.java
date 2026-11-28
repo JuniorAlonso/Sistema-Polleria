@@ -2,7 +2,6 @@ package com.sistema.polleria.facturacion.config;
 
 import com.sistema.polleria.facturacion.service.CertificadoSunatException;
 import com.sistema.polleria.facturacion.sunat.Certificado;
-import com.sistema.polleria.facturacion.sunat.ClienteSunat;
 import com.sistema.polleria.facturacion.sunat.Emisor;
 import com.sistema.polleria.facturacion.sunat.FirmadorXml;
 import lombok.extern.slf4j.Slf4j;
@@ -21,8 +20,9 @@ import java.util.function.Supplier;
 @Configuration
 public class SunatConfig {
 
+    /** Emisor del .env: se usa cuando el admin no configuró uno desde la web. */
     @Bean
-    public Emisor emisor(
+    public Emisor emisorEntorno(
             @Value("${sunat.emisor.ruc}") String ruc,
             @Value("${sunat.emisor.razon-social}") String razonSocial,
             @Value("${sunat.emisor.nombre-comercial}") String nombreComercial,
@@ -31,20 +31,56 @@ public class SunatConfig {
             @Value("${sunat.emisor.departamento}") String departamento,
             @Value("${sunat.emisor.provincia}") String provincia,
             @Value("${sunat.emisor.distrito}") String distrito) {
-        if (ruc == null || !ruc.matches("\\d{11}")) {
-            throw new IllegalStateException("sunat.emisor.ruc debe tener 11 dígitos");
+        if (!rucValido(ruc)) {
+            throw new IllegalStateException("sunat.emisor.ruc (" + ruc + ") no es un RUC válido: debe tener 11 dígitos,"
+                    + " empezar en 10/15/16/17/20 y tener el dígito verificador correcto."
+                    + " Para el entorno BETA usa 20000000001.");
         }
         return new Emisor(ruc, razonSocial, nombreComercial, direccion, ubigeo, departamento, provincia, distrito);
     }
 
+    private static final int[] PESOS_RUC = {5, 4, 3, 2, 7, 6, 5, 4, 3, 2};
+
+    /**
+     * Valida un RUC peruano: 11 dígitos, prefijo de contribuyente válido y dígito verificador
+     * (módulo 11 con pesos 5,4,3,2,7,6,5,4,3,2).
+     */
+    public static boolean rucValido(String ruc) {
+        if (ruc == null || !ruc.matches("(10|15|16|17|20)\\d{9}")) {
+            return false;
+        }
+        int suma = 0;
+        for (int i = 0; i < PESOS_RUC.length; i++) {
+            suma += (ruc.charAt(i) - '0') * PESOS_RUC[i];
+        }
+        int digito = 11 - (suma % 11);
+        if (digito == 10) {
+            digito = 0;
+        } else if (digito == 11) {
+            digito = 1;
+        }
+        return digito == ruc.charAt(10) - '0';
+    }
+
+    /**
+     * Usuario/clave SOL del .env. El RUC se antepone en el momento del envío con el emisor vigente
+     * (que puede venir de la web), por eso aquí se guarda el usuario tal cual.
+     */
+    public record CredencialesSolEntorno(String url, String usuario, String clave) {
+    }
+
     @Bean
-    public ClienteSunat clienteSunat(
-            Emisor emisor,
+    public CredencialesSolEntorno credencialesSolEntorno(
             @Value("${sunat.url}") String url,
             @Value("${sunat.usuario-sol}") String usuarioSol,
             @Value("${sunat.clave-sol}") String claveSol) {
-        String usuario = usuarioSol.startsWith(emisor.ruc()) ? usuarioSol : emisor.ruc() + usuarioSol;
-        return new ClienteSunat(url, usuario, claveSol);
+        return new CredencialesSolEntorno(url, usuarioSol, claveSol);
+    }
+
+    /** Usuario completo que espera SUNAT: RUC + usuario secundario (sin duplicar el RUC). */
+    public static String usuarioCompleto(String ruc, String usuarioSol) {
+        String usuario = usuarioSol == null ? "" : usuarioSol.trim();
+        return usuario.startsWith(ruc) ? usuario : ruc + usuario;
     }
 
     @Bean

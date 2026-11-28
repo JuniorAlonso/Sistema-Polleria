@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -67,6 +68,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // RUC y razón social del emisor: datos públicos para el footer y los tickets.
+                        .requestMatchers(HttpMethod.GET, "/facturacion/emisor/publico").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
@@ -74,7 +77,7 @@ public class SecurityConfig {
                                 escribirJsonError(res, HttpServletResponse.SC_UNAUTHORIZED, "Autenticación requerida"))
                         .accessDeniedHandler((req, res, e) ->
                                 escribirJsonError(res, HttpServletResponse.SC_FORBIDDEN,
-                                        "Solo ADMIN o CAJERO pueden usar la facturación electrónica"))
+                                        "No tienes permiso para esta acción de facturación electrónica"))
                 )
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.deny())

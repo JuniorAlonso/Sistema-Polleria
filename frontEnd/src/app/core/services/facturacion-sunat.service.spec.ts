@@ -108,6 +108,15 @@ describe('FacturacionSunatService', () => {
     expect(notify.showError).toHaveBeenCalled();
   });
 
+  it('notifica warning (no error) cuando SUNAT responde 1033 / REGISTRADO', () => {
+    service.enviarASunat(3).subscribe();
+    http.expectOne(`${baseUrl}/facturacion/orden/3/enviar`).flush(
+      envioMock({ ordenId: 3, estado: 'REGISTRADO', codigoRespuesta: '1033', descripcion: 'SUNAT ya tiene registrado B001-3' })
+    );
+    expect(notify.showWarning).toHaveBeenCalledWith(jasmine.stringContaining('REGISTRADO'), 'SUNAT ya tiene registrado B001-3');
+    expect(notify.showError).not.toHaveBeenCalled();
+  });
+
   it('extrae mensaje JSON de error Blob en descargarCdr y maneja popup bloqueado en abrirTicketSunat', async () => {
     service.descargarCdr(77);
     const cdrReq = http.expectOne(`${baseUrl}/facturacion/orden/77/cdr`);

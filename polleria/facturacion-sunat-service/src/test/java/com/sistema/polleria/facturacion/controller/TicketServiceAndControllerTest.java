@@ -7,6 +7,7 @@ import com.sistema.polleria.facturacion.service.FacturacionService;
 import com.sistema.polleria.facturacion.service.TicketService;
 import com.sistema.polleria.facturacion.sunat.DocumentoVenta;
 import com.sistema.polleria.facturacion.sunat.Emisor;
+import com.sistema.polleria.facturacion.sunat.ProveedorSunat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,7 +40,7 @@ class TicketServiceAndControllerTest {
     void setUp() {
         Emisor emisor = new Emisor("20608945123", "POLLERIA SAN POLLO DE ICA S.A.C.",
                 "POLLERIA SAN POLLO DE ICA", "AV. SAN MARTIN 456", "110101", "ICA", "ICA", "ICA");
-        TicketService ticketService = new TicketService(emisor);
+        TicketService ticketService = new TicketService(ProveedorSunat.fijo(emisor, null, null));
         FacturacionController controller = new FacturacionController(facturacionService, ticketService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())

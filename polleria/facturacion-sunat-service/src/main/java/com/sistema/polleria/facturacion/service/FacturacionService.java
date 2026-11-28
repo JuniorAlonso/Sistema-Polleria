@@ -13,6 +13,7 @@ import com.sistema.polleria.facturacion.sunat.Emisor;
 import com.sistema.polleria.facturacion.sunat.FirmadorXml;
 import com.sistema.polleria.facturacion.sunat.GeneradorXmlUbl;
 import com.sistema.polleria.facturacion.sunat.LectorCdr;
+import com.sistema.polleria.facturacion.sunat.ProveedorSunat;
 import com.sistema.polleria.facturacion.sunat.Zip;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -50,9 +50,8 @@ public class FacturacionService {
 
     private final ServiciosInternos servicios;
     private final EnvioSunatRepository repositorio;
-    private final Emisor emisor;
-    private final Supplier<FirmadorXml> firmador;
-    private final ClienteSunat clienteSunat;
+    /** Emisor, certificado y credenciales SOL vigentes (web o .env). */
+    private final ProveedorSunat proveedor;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final PlatformTransactionManager transacciones;
@@ -72,7 +71,7 @@ public class FacturacionService {
         validarOrdenId(ordenId);
 
         var existente = repositorio.findByOrdenId(ordenId);
-        if (existente.isPresent() && existente.get().getEstado().esDefinitivo()) {
+        if (existente.isPresent() && existente.get().getEstado().bloqueaReenvio()) {
             return EnvioResponse.from(existente.get());
         }
 
@@ -96,7 +95,7 @@ public class FacturacionService {
         ClienteSunat.Respuesta respuestaSunat = null;
         String errorConexion = null;
         try {
-            respuestaSunat = clienteSunat.enviarFactura(preparacion.nombreArchivo() + ".zip", preparacion.zipBytes());
+            respuestaSunat = proveedor.clienteSunat().enviarFactura(preparacion.nombreArchivo() + ".zip", preparacion.zipBytes());
         } catch (RuntimeException e) {
             log.warn("Fallo enviando orden #{} a SUNAT: {}", ordenId, e.getMessage());
             errorConexion = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -114,7 +113,7 @@ public class FacturacionService {
         LocalDateTime ahoraLima = LocalDateTime.now(ZONA_LIMA);
         EnvioSunat envio = repositorio.findByOrdenId(ordenId).orElse(null);
         if (envio != null) {
-            if (envio.getEstado().esDefinitivo()) {
+            if (envio.getEstado().bloqueaReenvio()) {
                 return PreparacionEnvio.yaDefinitivo(EnvioResponse.from(envio));
             }
             if (envio.getEstado() == EstadoSunat.ENVIANDO
@@ -127,9 +126,10 @@ public class FacturacionService {
             envio = EnvioSunat.builder().ordenId(ordenId).build();
         }
 
+        Emisor emisor = proveedor.emisor();
         String nombre = documento.nombreArchivo(emisor.ruc());
         String xml = GeneradorXmlUbl.generar(emisor, documento);
-        FirmadorXml.Resultado firmado = firmador.get().firmar(xml);
+        FirmadorXml.Resultado firmado = proveedor.firmador().firmar(xml);
         byte[] zip = Zip.comprimir(nombre + ".xml", firmado.xmlFirmado());
 
         guardarDatos(envio, comprobanteId, documento, nombre, firmado);
@@ -152,7 +152,7 @@ public class FacturacionService {
         EnvioSunat envio = repositorio.findById(envioId)
                 .orElseThrow(() -> new IllegalStateException("Registro de envío SUNAT #" + envioId + " no encontrado"));
 
-        if (envio.getEstado().esDefinitivo() || !Integer.valueOf(intentoEsperado).equals(envio.getIntentos())) {
+        if (envio.getEstado().bloqueaReenvio() || !Integer.valueOf(intentoEsperado).equals(envio.getIntentos())) {
             log.warn("Ignorando respuesta obsoleta de SUNAT para orden #{} (intento={}, actual={}, estado={})",
                     ordenId, intentoEsperado, envio.getIntentos(), envio.getEstado());
             return EnvioResponse.from(envio);
@@ -177,6 +177,18 @@ public class FacturacionService {
                 envio.setDescripcion(recortar("CDR recibido pero ilegible: " + ex.getMessage(), 1000));
                 envio.setObservaciones(null);
             }
+        } else if (respuesta != null && EstadoSunat.CODIGO_YA_REGISTRADO.equals(respuesta.codigoError())) {
+            // SUNAT ya tiene esta serie-número (p. ej. un intento anterior se cortó pero sí llegó).
+            // No es un rechazo: reenviar daría 1033 otra vez, así que se bloquea el reenvío.
+            envio.setCdrZip(null);
+            envio.setEstado(EstadoSunat.REGISTRADO);
+            envio.setCodigoRespuesta(EstadoSunat.CODIGO_YA_REGISTRADO);
+            envio.setDescripcion(recortar("SUNAT ya tiene registrado el comprobante " + envio.getSerieNumero()
+                    + (envio.getIntentos() != null && envio.getIntentos() > 1
+                    ? " (probablemente un intento anterior sí llegó)." : ".")
+                    + " Verifícalo en la Consulta de Validez del CPE de SUNAT. Mensaje SUNAT: "
+                    + (respuesta.mensajeError() == null ? "-" : respuesta.mensajeError()), 1000));
+            envio.setObservaciones(null);
         } else if (respuesta != null) {
             envio.setCdrZip(null);
             envio.setEstado(respuesta.errorTransitorio() ? EstadoSunat.ERROR : EstadoSunat.RECHAZADO);
