@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { EmisorPublicoService } from '../../../core/services/emisor-publico.service';
 
 @Component({
   selector: 'app-footer',
@@ -29,8 +30,8 @@ import { RouterModule } from '@angular/router';
 
           <!-- Datos Fiscales SUNAT (Requerimiento Ley Peruana) -->
           <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 space-y-1">
-            <p><strong class="text-white">Razón Social:</strong> SAN POLLO GASTRONOMÍA S.A.C.</p>
-            <p><strong class="text-white">RUC:</strong> 20608945123</p>
+            <p><strong class="text-white">Razón Social:</strong> {{ emisor().razonSocial }}</p>
+            <p><strong class="text-white">RUC:</strong> {{ emisor().ruc }}</p>
             <p><strong class="text-white">Sede Central:</strong> Av. Los Maestros 450, Ica, Perú</p>
             <p><strong class="text-white">Sucursal Lima:</strong> Av. Benavides 1240, Miraflores, Lima</p>
           </div>
@@ -119,7 +120,7 @@ import { RouterModule } from '@angular/router';
           TOMAR BEBIDAS ALCOHÓLICAS EN EXCESO ES DAÑINO. PROHIBIDA LA VENTA DE BEBIDAS ALCOHÓLICAS A MENORES DE 18 AÑOS (LEY N° 28681).
         </p>
         <p class="text-[11px] text-slate-500">
-          © 2026 SAN POLLO GASTRONOMÍA S.A.C. - RUC 20608945123. Todos los derechos reservados.
+          © 2026 {{ emisor().razonSocial }} - RUC {{ emisor().ruc }}. Todos los derechos reservados.
         </p>
       </div>
 
@@ -127,7 +128,15 @@ import { RouterModule } from '@angular/router';
     </footer>
   `
 })
-export class FooterComponent {
+export class FooterComponent implements OnInit {
+  private readonly emisorPublico = inject(EmisorPublicoService);
+  /** RUC y razón social configurados para SUNAT (admin → Configuración SUNAT). */
+  readonly emisor = this.emisorPublico.emisor;
+
+  ngOnInit(): void {
+    this.emisorPublico.cargar();
+  }
+
   openLegalModal(type: string): void {
     alert(`Políticas y Términos de San Pollo (${type.toUpperCase()}):\n\nConforme a las leyes peruanas Ley N° 29571 y Ley N° 29733, todos los datos personales son procesados para fines de facturación y despacho.`);
   }

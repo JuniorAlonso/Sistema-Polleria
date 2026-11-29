@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
 import { TicketVista } from '../models/cajero.models';
 import { formatearMetodoCobro } from '../models/cobro-metodo.helpers';
 import { BackendComprobanteResponse } from '../../../core/models/api-contracts.model';
 import { EnvioSunatResponse } from '../../../core/api/facturacion-sunat-api.service';
+import { EmisorPublicoService } from '../../../core/services/emisor-publico.service';
 
 /** Ticket data plus the receipt the backend emitted (null/absent when emission failed). */
 export type TicketComprobanteVista = TicketVista & { comprobante?: BackendComprobanteResponse | null };
@@ -22,13 +23,13 @@ export type TicketComprobanteVista = TicketVista & { comprobante?: BackendCompro
             <!-- Encabezado Ticket -->
             <div class="text-center space-y-1 border-b border-dashed border-slate-300 pb-4">
               <h4 class="font-display text-2xl font-black tracking-wide text-slate-900">
-                POLLERÍA SAN POLLO DE ICA
+                {{ emisor().nombreComercial }}
               </h4>
               <p class="text-[11px] text-slate-600 font-mono">
-                R.U.C. 20608945123 • Sabor Criollo & Brasa
+                R.U.C. {{ emisor().ruc }} • Sabor Criollo & Brasa
               </p>
               <p class="text-[10px] text-slate-500">
-                Av. San Martín 456 - Ica, Perú
+                {{ emisor().direccion }}
               </p>
               <div class="pt-2">
                 @if (comprobante; as c) {
@@ -245,6 +246,14 @@ export type TicketComprobanteVista = TicketVista & { comprobante?: BackendCompro
   `
 })
 export class CajeroTicketModalComponent {
+  private readonly emisorPublico = inject(EmisorPublicoService);
+  /** Emisor configurado para SUNAT (mismo RUC que va en el XML). */
+  protected readonly emisor = this.emisorPublico.emisor;
+
+  constructor() {
+    this.emisorPublico.cargar();
+  }
+
   readonly ticket = input.required<TicketComprobanteVista>();
   readonly envioSunat = input<EnvioSunatResponse | null>(null);
   readonly enviandoSunat = input<boolean>(false);
@@ -283,6 +292,7 @@ export class CajeroTicketModalComponent {
     switch (this.envioSunat()?.estado) {
       case 'ACEPTADO': return 'bg-emerald-100 text-emerald-800';
       case 'OBSERVADO': return 'bg-amber-100 text-amber-800';
+      case 'REGISTRADO': return 'bg-orange-100 text-orange-800';
       case 'RECHAZADO':
       case 'ERROR': return 'bg-rose-100 text-rose-800';
       case 'ENVIANDO': return 'bg-sky-100 text-sky-800';

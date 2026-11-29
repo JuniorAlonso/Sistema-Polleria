@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CajeroTicketModalComponent, TicketComprobanteVista } from './cajero-ticket-modal.component';
 import { BackendComprobanteResponse } from '../../../core/models/api-contracts.model';
@@ -41,7 +43,10 @@ describe('CajeroTicketModalComponent (S8: real receipt values)', () => {
   };
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [CajeroTicketModalComponent] }).compileComponents();
+    await TestBed.configureTestingModule({
+      imports: [CajeroTicketModalComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
   });
 
   it('shows the emitted boleta series, subtotal, IGV and total, never a fake series or ELECTRÓNICA', () => {

@@ -17,10 +17,13 @@ export const authTokenInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown
   const token = authService.getAccessToken();
 
   let authReq = req;
+  // Endpoints sin sesión: no llevan token y un 401/403 en ellos nunca debe cerrar la sesión
+  // (el RUC del footer se pide en la home pública; si el servicio falla no puede mandar a /login).
   const isAuthEndpoint = req.url.includes('/auth/login') ||
                          req.url.includes('/auth/register') ||
                          req.url.includes('/auth/refresh') ||
-                         req.url.includes('/auth/logout');
+                         req.url.includes('/auth/logout') ||
+                         req.url.includes('/facturacion/emisor/publico');
 
   if (token && !isAuthEndpoint && !req.headers.has('Authorization')) {
     if (authService.hasExpiredJwt(token)) {

@@ -200,6 +200,8 @@ export class FacturacionSunatService {
       this.notify.showWarning(titulo, res.observaciones || res.descripcion || 'Comprobante aceptado con observaciones.');
     } else if (res.estado === 'RECHAZADO') {
       this.notify.showError(titulo, res.descripcion || 'SUNAT rechazó el comprobante.');
+    } else if (res.estado === 'REGISTRADO') {
+      this.notify.showWarning(titulo, res.descripcion || 'SUNAT ya tiene registrado este comprobante (1033). Verifícalo en la Consulta de Validez de SUNAT; no se reenvía.');
     } else if (res.estado === 'ERROR') {
       this.notify.showError(titulo, res.descripcion || 'Error de comunicación con SUNAT. Puedes reintentar.');
     }

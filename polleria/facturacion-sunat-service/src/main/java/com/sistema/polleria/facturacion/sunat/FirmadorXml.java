@@ -93,6 +93,14 @@ public final class FirmadorXml {
         this.algoritmo = algoritmo;
     }
 
+    public Certificado certificado() {
+        return certificado;
+    }
+
+    public Algoritmo algoritmo() {
+        return algoritmo;
+    }
+
     public Resultado firmar(String xmlSinFirma) {
         try {
             certificado.certificado().checkValidity();

@@ -87,7 +87,8 @@ $secrets = @(
     "polleria-minio-secret-key",
     "polleria-sunat-clave-sol",
     "polleria-sunat-cert-password",
-    "polleria-sunat-cert-p12"
+    "polleria-sunat-cert-p12",
+    "polleria-sunat-clave-cifrado"
 )
 
 Write-Host "`n[Paso 3/5] Secretos requeridos en Secret Manager:" -ForegroundColor Cyan
@@ -137,7 +138,7 @@ $minioUseSsl = Get-ConfigOrPlaceholder "MINIO_USE_SSL" "true"
 $mpSandbox = Get-ConfigOrPlaceholder "MERCADOPAGO_SANDBOX" "false"
 $sunatUrl = Get-ConfigOrPlaceholder "SUNAT_URL" "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService"
 $sunatUsuarioSol = Get-ConfigOrPlaceholder "SUNAT_USUARIO_SOL" "MODDATOS"
-$sunatRuc = Get-ConfigOrPlaceholder "SUNAT_RUC" "20608945123"
+$sunatRuc = Get-ConfigOrPlaceholder "SUNAT_RUC" "20000000001"
 $sunatRazonSocial = Get-ConfigOrPlaceholder "SUNAT_RAZON_SOCIAL" "POLLERIA SAN POLLO DE ICA S.A.C."
 $sunatNombreComercial = Get-ConfigOrPlaceholder "SUNAT_NOMBRE_COMERCIAL" "POLLERIA SAN POLLO DE ICA"
 $sunatDireccion = Get-ConfigOrPlaceholder "SUNAT_DIRECCION" "AV. SAN MARTIN 456"
@@ -324,6 +325,7 @@ $serviceSpecs = @(
             "CORS_ALLOWED_ORIGINS" = $cors
             "FINANCE_SERVICE_URL" = $financeUrl
             "ORDERS_SERVICE_URL" = $ordersUrl
+            "AUTH_SERVICE_URL" = $authUrl
             "SUNAT_URL" = $sunatUrl
             "SUNAT_USUARIO_SOL" = $sunatUsuarioSol
             "SUNAT_CERT_RUTA" = "/app/certificado/certificado.p12"
@@ -342,6 +344,8 @@ $serviceSpecs = @(
             "DB_USERNAME=polleria-db-username:latest",
             "DB_PASSWORD=polleria-db-password:latest",
             "JWT_SECRET=polleria-jwt-secret:latest",
+            "INTERNAL_API_KEY=polleria-internal-api-key:latest",
+            "SUNAT_CLAVE_CIFRADO=polleria-sunat-clave-cifrado:latest",
             "SUNAT_CLAVE_SOL=polleria-sunat-clave-sol:latest",
             "SUNAT_CERT_PASSWORD=polleria-sunat-cert-password:latest",
             "/app/certificado/certificado.p12=polleria-sunat-cert-p12:latest"

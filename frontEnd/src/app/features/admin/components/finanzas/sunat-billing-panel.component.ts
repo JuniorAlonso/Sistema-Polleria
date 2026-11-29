@@ -102,6 +102,7 @@ interface FilaFacturacionSunat {
               <option class="bg-[#14161a] text-white" value="OBSERVADO">OBSERVADO</option>
               <option class="bg-[#14161a] text-white" value="RECHAZADO">RECHAZADO</option>
               <option class="bg-[#14161a] text-white" value="ERROR">ERROR</option>
+              <option class="bg-[#14161a] text-white" value="REGISTRADO">REGISTRADO (1033)</option>
               <option class="bg-[#14161a] text-white" value="ENVIANDO">ENVIANDO</option>
               <option class="bg-[#14161a] text-white" value="ANULADO">Anulados</option>
             </select>
@@ -302,7 +303,7 @@ export class SunatBillingPanelComponent {
       pendientesOObservados: filas.filter(
         f => !f.anulado && (f.estadoSunat === 'SIN_ENVIAR' || f.estadoSunat === 'OBSERVADO')
       ).length,
-      conError: filas.filter(f => f.estadoSunat === 'RECHAZADO' || f.estadoSunat === 'ERROR').length
+      conError: filas.filter(f => f.estadoSunat === 'RECHAZADO' || f.estadoSunat === 'ERROR' || f.estadoSunat === 'REGISTRADO').length
     };
   });
 
@@ -325,6 +326,7 @@ export class SunatBillingPanelComponent {
   protected etiquetaEstado(estado: FilaFacturacionSunat['estadoSunat']): string {
     if (estado === 'SIN_ENVIAR') return 'Sin enviar';
     if (estado === 'ANULADO') return 'Anulado';
+    if (estado === 'REGISTRADO') return 'Ya registrado (1033)';
     return estado;
   }
 
@@ -332,6 +334,7 @@ export class SunatBillingPanelComponent {
     switch (estado) {
       case 'ACEPTADO': return 'bg-emerald-500/20 text-emerald-300';
       case 'OBSERVADO': return 'bg-amber-500/20 text-amber-300';
+      case 'REGISTRADO': return 'bg-orange-500/20 text-orange-300';
       case 'RECHAZADO':
       case 'ERROR':
       case 'ANULADO': return 'bg-rose-500/20 text-rose-300';

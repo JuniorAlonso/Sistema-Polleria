@@ -10,6 +10,7 @@ import com.sistema.polleria.facturacion.sunat.ClienteSunat;
 import com.sistema.polleria.facturacion.sunat.DocumentoVenta;
 import com.sistema.polleria.facturacion.sunat.Emisor;
 import com.sistema.polleria.facturacion.sunat.FirmadorXml;
+import com.sistema.polleria.facturacion.sunat.ProveedorSunat;
 import com.sistema.polleria.facturacion.sunat.Zip;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,8 +66,16 @@ class FacturacionServiceTest {
         lenient().doNothing().when(txManager).commit(any(TransactionStatus.class));
 
         service = new FacturacionService(
-                servicios, repositorio, emisor, () -> firmador, clienteSunat,
+                servicios, repositorio, ProveedorSunat.fijo(emisor, firmador, clienteSunat),
                 jdbc, new ObjectMapper(), txManager);
+    }
+
+    @Test
+    void elTicketUsaElRucConQueSeEmitioAunqueLuegoCambieElEmisor() {
+        EnvioSunat antiguo = EnvioSunat.builder().nombreArchivo("20000000001-03-B001-5").build();
+        Emisor nuevo = new Emisor("20100070970", "NUEVA S.A.C.", "NUEVA", "AV 1", "110101", "ICA", "ICA", "ICA");
+        assertEquals("20000000001", TicketService.rucDelComprobante(antiguo, nuevo));
+        assertEquals("20100070970", TicketService.rucDelComprobante(EnvioSunat.builder().build(), nuevo));
     }
 
     @Test
@@ -179,6 +188,64 @@ class FacturacionServiceTest {
         assertEquals(EstadoSunat.ERROR, res.estado());
         assertEquals("Error inesperado de red", res.descripcion());
         assertEquals(2, res.intentos());
+    }
+
+    @Test
+    void fault1033TrasUnErrorPreviaQuedaRegistradoYNoSeVuelveAEnviar() {
+        mockOrdenYComprobante(105L);
+        AtomicReference<EnvioSunat> guardado = new AtomicReference<>();
+        EnvioSunat conErrorPrevio = EnvioSunat.builder()
+                .id(65L).ordenId(105L).estado(EstadoSunat.ERROR)
+                .descripcion("timeout").intentos(1)
+                .build();
+        when(repositorio.findByOrdenId(105L)).thenReturn(Optional.of(conErrorPrevio), Optional.of(conErrorPrevio));
+        when(repositorio.save(any(EnvioSunat.class))).thenAnswer(inv -> {
+            EnvioSunat e = inv.getArgument(0);
+            guardado.set(e);
+            return e;
+        });
+        when(repositorio.findById(65L)).thenAnswer(inv -> Optional.ofNullable(guardado.get()));
+        when(clienteSunat.enviarFactura(anyString(), any(byte[].class)))
+                .thenReturn(new ClienteSunat.Respuesta(null, "1033",
+                        "El comprobante fue registrado previamente con otros datos", false));
+
+        EnvioResponse res = service.enviar(105L, "Bearer tok");
+
+        assertEquals(EstadoSunat.REGISTRADO, res.estado());
+        assertEquals("1033", res.codigoRespuesta());
+        assertFalse(res.tieneCdr());
+        assertTrue(res.descripcion().contains("Consulta de Validez"));
+        assertEquals(2, res.intentos());
+
+        // Un segundo clic no vuelve a llamar a SUNAT: devolvería 1033 otra vez.
+        reset(clienteSunat, servicios);
+        when(repositorio.findByOrdenId(105L)).thenReturn(Optional.of(guardado.get()));
+        EnvioResponse otraVez = service.enviar(105L, "Bearer tok");
+        assertEquals(EstadoSunat.REGISTRADO, otraVez.estado());
+        verifyNoInteractions(clienteSunat, servicios);
+    }
+
+    @Test
+    void otrosFaultsNoTransitoriosSiguenComoRechazado() {
+        mockOrdenYComprobante(106L);
+        AtomicReference<EnvioSunat> guardado = new AtomicReference<>();
+        when(repositorio.findByOrdenId(106L)).thenReturn(Optional.empty(), Optional.empty());
+        when(repositorio.save(any(EnvioSunat.class))).thenAnswer(inv -> {
+            EnvioSunat e = inv.getArgument(0);
+            if (e.getId() == null) {
+                e.setId(66L);
+            }
+            guardado.set(e);
+            return e;
+        });
+        when(repositorio.findById(66L)).thenAnswer(inv -> Optional.ofNullable(guardado.get()));
+        when(clienteSunat.enviarFactura(anyString(), any(byte[].class)))
+                .thenReturn(new ClienteSunat.Respuesta(null, "2335", "El documento electrónico ingresado ha sido alterado", false));
+
+        EnvioResponse res = service.enviar(106L, "Bearer tok");
+
+        assertEquals(EstadoSunat.RECHAZADO, res.estado());
+        assertEquals("2335", res.codigoRespuesta());
     }
 
     @Test

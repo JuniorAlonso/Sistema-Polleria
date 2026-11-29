@@ -187,6 +187,7 @@ export class CajeroHistorialTabComponent {
     switch (estado) {
       case 'ACEPTADO': return 'bg-emerald-500/20 text-emerald-300';
       case 'OBSERVADO': return 'bg-amber-500/20 text-amber-300';
+      case 'REGISTRADO': return 'bg-orange-500/20 text-orange-300';
       case 'RECHAZADO':
       case 'ERROR': return 'bg-rose-500/20 text-rose-300';
       case 'ENVIANDO': return 'bg-sky-500/20 text-sky-300';

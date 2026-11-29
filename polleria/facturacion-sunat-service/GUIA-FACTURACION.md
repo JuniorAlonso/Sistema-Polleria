@@ -66,7 +66,7 @@ keytool -genkeypair -alias polleria -keyalg RSA -keysize 2048 -validity 3650 `
 
 2. **Configurar variables:** copia `facturacion-sunat-service/.env.example` a
    `facturacion-sunat-service/.env` y define `SUNAT_CERT_PASSWORD=TU_CLAVE` (RUC por defecto:
-   `20608945123`, usuario SOL beta: `MODDATOS` / `moddatos`).
+   `20000000001`, el RUC de pruebas estándar; usuario SOL beta: `MODDATOS` / `moddatos`).
    En **Cloud Run**, el certificado se monta desde Google Secret Manager como archivo secreto
    (`/app/certificado/certificado.p12`) o mediante `SUNAT_CERT_BASE64`.
 3. **Levantar:** desde `polleria/`, con `postgres`, `auth`, `orders` y `finance` corriendo:
@@ -91,3 +91,38 @@ keytool -genkeypair -alias polleria -keyalg RSA -keysize 2048 -validity 3650 `
 - **Caja:** bloque SUNAT bajo demanda en `cajero-ticket-modal.component.ts` y columna SUNAT en
   `cajero-historial-tab.component.ts` (conectado desde `cajero-dashboard.component.ts`).
 - **Admin:** pestaña **Facturación SUNAT** en `admin-finanzas.page.ts` (`sunat-billing-panel.component.ts`).
+
+## 6. Configuración SUNAT desde la web (solo ADMIN)
+
+**Admin → Finanzas y Caja → Configuración SUNAT** permite cambiar, sin tocar código ni reiniciar:
+
+| Qué | Dónde se guarda | Se puede leer después |
+|---|---|---|
+| RUC, razón social, nombre comercial, dirección, ubigeo | `configuracion_sunat` (texto) | Sí (son datos públicos) |
+| Certificado digital `.p12/.pfx` + su contraseña | `configuracion_sunat` **cifrado AES-256-GCM** | **No**, solo reemplazar |
+| Usuario SOL secundario + clave SOL | usuario en texto, clave **cifrada** | El usuario sí; la clave **no** |
+
+- Lo que no se cargó desde la web se sigue tomando del `.env` (comportamiento anterior).
+- Cada cambio pide **otra vez la contraseña del ADMIN**. La verifica auth-service con
+  `POST /auth/internal/verificar-password` (clave interna; no envía 2FA ni bloquea IPs).
+  Hay un máximo de 5 intentos fallidos cada 15 minutos por usuario.
+- Antes de guardar un certificado se comprueba que la contraseña lo abre, que no está vencido,
+  que su RUC (si lo trae en el sujeto) es el del emisor y que firma con el algoritmo configurado.
+- Cada cambio queda en `auditoria_config_sunat` (quién, cuándo, qué), nunca con valores secretos.
+- Los tickets antiguos siguen mostrando el RUC con el que se emitieron.
+- El footer de la web y el ticket del cajero leen el RUC de `GET /facturacion/emisor/publico`.
+
+**Requisito único en el servidor:** `SUNAT_CLAVE_CIFRADO` (mínimo 32 caracteres aleatorios) en el
+`.env` o en Secret Manager (`polleria-sunat-clave-cifrado`). Sin ella se pueden editar los datos del
+emisor, pero no subir certificado ni clave SOL. **Si la cambias, hay que volver a subir** el
+certificado y la clave SOL. También necesita `INTERNAL_API_KEY` y `AUTH_SERVICE_URL`.
+
+Generar una clave en PowerShell:
+
+```powershell
+$b = New-Object byte[] 48; [Security.Cryptography.RNGCryptoServiceProvider]::new().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+Endpoints nuevos: `GET /facturacion/emisor/publico` (público), `GET /facturacion/configuracion`,
+`PUT /facturacion/configuracion/emisor`, `POST /facturacion/configuracion/certificado` (multipart),
+`PUT /facturacion/configuracion/credenciales-sol`, `GET /facturacion/configuracion/auditoria`.
