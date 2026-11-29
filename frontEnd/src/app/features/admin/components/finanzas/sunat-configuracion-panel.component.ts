@@ -38,13 +38,6 @@ const EMISOR_VACIO: EmisorSunat = {
           <p class="text-xs text-slate-400">RUC del emisor, certificado digital y clave SOL. Los cambios aplican al siguiente envío.</p>
         </div>
         <div class="flex items-center gap-2">
-          @if (config(); as c) {
-            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                  [ngClass]="c.entorno === 'PRODUCCION' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'"
-                  data-testid="entorno">
-              {{ c.entorno === 'PRODUCCION' ? 'Producción' : c.entorno === 'BETA' ? 'Beta (pruebas)' : 'Otro entorno' }}
-            </span>
-          }
           <button type="button" (click)="cargar()" [disabled]="cargando()"
                   class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 transition cursor-pointer disabled:opacity-50">
             {{ cargando() ? 'Cargando...' : 'Recargar' }}
