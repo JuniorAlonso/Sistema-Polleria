@@ -13,6 +13,9 @@ public interface HojaReclamacionRepository extends JpaRepository<HojaReclamacion
     @Query("SELECT COUNT(h) FROM HojaReclamacion h WHERE h.ipOrigen = :ip AND h.creadoEn >= :desde")
     long countByIpOrigenAndCreadoEnAfter(@Param("ip") String ip, @Param("desde") LocalDateTime desde);
 
+    @Query("SELECT COUNT(h) FROM HojaReclamacion h WHERE h.creadoEn >= :desde")
+    long countByCreadoEnAfter(@Param("desde") LocalDateTime desde);
+
     @Query("SELECT COUNT(h) FROM HojaReclamacion h WHERE h.email = :email AND h.creadoEn >= :desde")
     long countByEmailAndCreadoEnAfter(@Param("email") String email, @Param("desde") LocalDateTime desde);
 

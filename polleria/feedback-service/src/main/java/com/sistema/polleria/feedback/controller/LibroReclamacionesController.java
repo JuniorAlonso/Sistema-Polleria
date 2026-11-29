@@ -7,6 +7,7 @@ import com.sistema.polleria.feedback.service.LibroReclamacionesService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,6 +22,14 @@ import java.util.List;
 public class LibroReclamacionesController {
 
     private final LibroReclamacionesService service;
+
+    /**
+     * Cuántos proxies de confianza agregan su entrada al final de X-Forwarded-For.
+     * Cloud Run directo = 1 (Google añade la IP real del cliente al final). Vercel → Cloud Run = 2.
+     * 0 = ignorar la cabecera y usar la IP de la conexión (sin proxy delante).
+     */
+    @Value("${libro.proxies-confiables:1}")
+    private int proxiesConfiables = 1;
 
     @PostMapping("/libro-reclamaciones")
     public ResponseEntity<HojaResponse> registrar(
@@ -50,10 +59,24 @@ public class LibroReclamacionesController {
     }
 
     private String obtenerIp(HttpServletRequest req) {
-        String forwarded = req.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+        return ipCliente(req.getHeader("X-Forwarded-For"), req.getRemoteAddr(), proxiesConfiables);
+    }
+
+    /**
+     * IP del cliente para el límite por IP. La PRIMERA entrada de X-Forwarded-For la escribe el propio
+     * cliente (falsificable: bastaba cambiarla en cada envío para saltarse el límite). Solo son fiables
+     * las entradas que añaden nuestros proxies al final, así que se cuenta desde la derecha.
+     */
+    static String ipCliente(String forwarded, String remoteAddr, int proxiesConfiables) {
+        if (proxiesConfiables <= 0 || forwarded == null || forwarded.isBlank()) {
+            return remoteAddr;
         }
-        return req.getRemoteAddr();
+        String[] partes = forwarded.split(",");
+        int indice = partes.length - proxiesConfiables;
+        String ip = partes[Math.max(indice, 0)].trim();
+        if (ip.isEmpty() || ip.length() > 45) {
+            return remoteAddr;
+        }
+        return ip;
     }
 }

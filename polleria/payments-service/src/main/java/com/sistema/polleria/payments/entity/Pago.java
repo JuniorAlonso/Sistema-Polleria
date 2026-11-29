@@ -81,7 +81,7 @@ public class Pago {
     private Long liquidacionId;
 
     /** Gateway payment identifier stored strictly from verified Mercado Pago callbacks/returns. */
-    @Column(name = "mp_payment_id", length = 100)
+    @Column(name = "mp_payment_id", length = 100, unique = true)
     private String mpPaymentId;
 
     /** Cumulative refunded amount so partial refunds never exceed what was paid. */

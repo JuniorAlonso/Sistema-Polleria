@@ -21,15 +21,11 @@ public class LibroCorreoService {
 
     private final JavaMailSender mailSender;
     private final HojaReclamacionRepository repo;
+    /** Razón social y RUC del emisor SUNAT (mismos datos que las boletas). */
+    private final ProveedorLibroService proveedor;
 
     @Value("${spring.mail.username:}")
     private String remitente;
-
-    @Value("${libro.proveedor.razon-social:SAN POLLO GASTRONOMÍA S.A.C.}")
-    private String razonSocial;
-
-    @Value("${libro.proveedor.ruc:20608945123}")
-    private String ruc;
 
     @Value("${libro.proveedor.domicilio:Av. Los Maestros 450, Ica, Perú}")
     private String domicilio;
@@ -50,7 +46,7 @@ public class LibroCorreoService {
                 SimpleMailMessage msg = new SimpleMailMessage();
                 msg.setFrom(remitente);
                 msg.setTo(h.getEmail());
-                msg.setSubject("Libro de Reclamaciones - " + razonSocial + " | " + h.getNumero());
+                msg.setSubject("Libro de Reclamaciones - " + proveedor.actual().razonSocial() + " | " + h.getNumero());
                 msg.setText(construirCuerpo(h));
                 mailSender.send(msg);
                 h.setCopiaEnviadaEn(LocalDateTime.now());
@@ -78,7 +74,7 @@ public class LibroCorreoService {
                 SimpleMailMessage msg = new SimpleMailMessage();
                 msg.setFrom(remitente);
                 msg.setTo(h.getEmail());
-                msg.setSubject("Respuesta a su " + h.getTipo() + " | " + h.getNumero() + " - " + razonSocial);
+                msg.setSubject("Respuesta a su " + h.getTipo() + " | " + h.getNumero() + " - " + proveedor.actual().razonSocial());
                 msg.setText(construirRespuesta(h));
                 mailSender.send(msg);
                 h.setRespuestaEnviadaEn(LocalDateTime.now());
@@ -96,7 +92,7 @@ public class LibroCorreoService {
         String fecha = h.getCreadoEn() != null ? h.getCreadoEn().format(FMT) : "";
         String vence = h.getVenceEn() != null ? h.getVenceEn().format(FMT) : "";
         return "LIBRO DE RECLAMACIONES VIRTUAL\n" +
-               razonSocial + " | RUC: " + ruc + " | " + domicilio + "\n" +
+               proveedor.actual().razonSocial() + " | RUC: " + proveedor.actual().ruc() + " | " + domicilio + "\n" +
                "=".repeat(60) + "\n\n" +
                "N° de Hoja: " + h.getNumero() + "\n" +
                "Fecha: " + fecha + "\n" +
@@ -119,7 +115,7 @@ public class LibroCorreoService {
 
     private String construirRespuesta(HojaReclamacion h) {
         return "RESPUESTA A SU " + h.getTipo() + "\n" +
-               razonSocial + " | RUC: " + ruc + "\n" +
+               proveedor.actual().razonSocial() + " | RUC: " + proveedor.actual().ruc() + "\n" +
                "=".repeat(60) + "\n\n" +
                "N° de Hoja: " + h.getNumero() + "\n" +
                "Respondido el: " + (h.getRespondidoEn() != null ? h.getRespondidoEn().format(FMT) : "") + "\n\n" +

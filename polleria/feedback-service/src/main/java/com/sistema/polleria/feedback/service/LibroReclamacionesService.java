@@ -28,6 +28,11 @@ public class LibroReclamacionesService {
 
     private static final int LIMITE_IP_HORA    = 5;
     private static final int LIMITE_EMAIL_DIA  = 3;
+    /**
+     * Red de seguridad: aunque alguien falsifique IPs y correos, el servicio no envía más de
+     * este número de copias por hora (cada hoja manda un correo al email que escribe el usuario).
+     */
+    static final int LIMITE_GLOBAL_HORA = 30;
     private static final ZoneId LIMA           = ZoneId.of("America/Lima");
 
     @Transactional
@@ -40,6 +45,11 @@ public class LibroReclamacionesService {
         LocalDateTime ahora = LocalDateTime.now(LIMA);
         if (repo.countByIpOrigenAndCreadoEnAfter(ip, ahora.minusHours(1)) >= LIMITE_IP_HORA) {
             throw new RateLimitExceededException("Límite de envíos por IP alcanzado. Use el libro físico disponible en nuestro local.");
+        }
+        if (repo.countByCreadoEnAfter(ahora.minusHours(1)) >= LIMITE_GLOBAL_HORA) {
+            log.warn("Libro de Reclamaciones: tope global de {} hojas/hora alcanzado (posible abuso)", LIMITE_GLOBAL_HORA);
+            throw new RateLimitExceededException("El Libro de Reclamaciones virtual recibe muchas solicitudes en este momento."
+                    + " Inténtelo en unos minutos o use el libro físico disponible en nuestro local.");
         }
         if (repo.countByEmailAndCreadoEnAfter(req.getEmail(), ahora.minusDays(1)) >= LIMITE_EMAIL_DIA) {
             throw new RateLimitExceededException("Límite de envíos por correo alcanzado. Use el libro físico disponible en nuestro local.");

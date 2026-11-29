@@ -143,4 +143,14 @@ class LibroReclamacionesServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> service.responder(1L, req, "admin@sanpollo.pe"));
     }
+
+    @Test
+    void topeGlobalPorHoraFrenaElAbusoAunqueFalsifiquenIpYCorreo() {
+        when(repo.countByIpOrigenAndCreadoEnAfter(anyString(), any())).thenReturn(0L);
+        when(repo.countByCreadoEnAfter(any())).thenReturn((long) LibroReclamacionesService.LIMITE_GLOBAL_HORA);
+
+        assertThrows(RateLimitExceededException.class, () -> service.registrar(requestValido(), "203.0.113.7"));
+        verify(repo, never()).saveAndFlush(any());
+        verifyNoInteractions(correoService);
+    }
 }

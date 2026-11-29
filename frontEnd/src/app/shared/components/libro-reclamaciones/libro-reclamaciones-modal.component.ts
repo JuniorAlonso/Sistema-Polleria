@@ -2,6 +2,7 @@ import { Component, Output, EventEmitter, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { FeedbackService } from '../../../core/services/feedback.service';
+import { EmisorPublicoService } from '../../../core/services/emisor-publico.service';
 import { HojaConfirmacionResponse } from '../../../core/models/api-contracts.model';
 
 @Component({
@@ -18,7 +19,7 @@ import { HojaConfirmacionResponse } from '../../../core/models/api-contracts.mod
             <div class="flex justify-between items-start mb-4">
               <div>
                 <h2 class="text-xl font-bold text-white uppercase tracking-wide">Libro de Reclamaciones Virtual</h2>
-                <p class="text-xs text-slate-400 mt-1">SAN POLLO GASTRONOMÍA S.A.C. · RUC 20608945123 · Av. Los Maestros 450, Ica</p>
+                <p class="text-xs text-slate-400 mt-1" data-testid="proveedor-libro">{{ emisor().razonSocial }} · RUC {{ emisor().ruc }} · Av. Los Maestros 450, Ica</p>
               </div>
               <button (click)="closed.emit()" class="text-slate-400 hover:text-white p-1">✕</button>
             </div>
@@ -176,6 +177,13 @@ export class LibroReclamacionesModalComponent {
 
   private readonly fb = inject(FormBuilder);
   private readonly feedbackSvc = inject(FeedbackService);
+  private readonly emisorPublico = inject(EmisorPublicoService);
+  /** Mismo proveedor (RUC y razón social) que las boletas SUNAT. */
+  protected readonly emisor = this.emisorPublico.emisor;
+
+  constructor() {
+    this.emisorPublico.cargar();
+  }
 
   readonly enviando = signal(false);
   readonly errorMsg = signal('');

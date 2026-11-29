@@ -1071,4 +1071,68 @@ class PagoServiceTest {
         verify(whatsappNotificationClient, never()).notificarPagoConfirmado(any(), any(), any());
         verify(financeComprobanteClient, never()).emitirBoletaDigitalAsync(any(Pago.class));
     }
+
+    @Test
+    @DisplayName("confirmarPagoWeb rechaza reutilizar un pago de MP ya usado en otra orden del mismo monto")
+    void confirmarPagoWeb_pagoYaUsadoEnOtraOrden_rechazaSinGuardar() {
+        when(consultaPagoMercadoPago.consultar(777888L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "WEB-ok-1", new BigDecimal("38.50"))));
+        Pago yaUsado = new Pago();
+        yaUsado.setOrdenId(880L);
+        yaUsado.setMpPaymentId("777888");
+        yaUsado.setEstado(EstadoPago.APROBADO);
+        when(pagoRepository.findByMpPaymentId("777888")).thenReturn(Optional.of(yaUsado));
+
+        assertThatThrownBy(() -> pagoService.confirmarPagoWeb(
+                new ConfirmarPagoWebRequest(881L, "777888", "WEB-ok-1"), 10L, "Bearer tok"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ya se usó para otro pedido");
+
+        verify(ordenesClient, never()).obtener(881L);
+        verify(pagoRepository, never()).save(any(Pago.class));
+        verify(notificadorOrden, never()).notificarPagoAprobado(any(), any());
+    }
+
+    @Test
+    @DisplayName("confirmarPagoWeb sigue siendo idempotente para la MISMA orden (reintento del navegador)")
+    void confirmarPagoWeb_mismoPagoMismaOrden_esIdempotente() {
+        when(consultaPagoMercadoPago.consultar(777888L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "WEB-ok-1", new BigDecimal("38.50"))));
+        Pago yaAprobado = new Pago();
+        yaAprobado.setId(501L);
+        yaAprobado.setOrdenId(880L);
+        yaAprobado.setMonto(new BigDecimal("38.50"));
+        yaAprobado.setMetodoPago(MetodoPago.TARJETA);
+        yaAprobado.setMpPaymentId("777888");
+        yaAprobado.setEstado(EstadoPago.APROBADO);
+        when(pagoRepository.findByMpPaymentId("777888")).thenReturn(Optional.of(yaAprobado));
+        when(ordenesClient.obtener(880L)).thenReturn(orden(880L, "DELIVERY", "RECIBIDO", "38.50"));
+        when(pagoRepository.findByOrdenId(880L)).thenReturn(Optional.of(yaAprobado));
+
+        PagoResponse res = pagoService.confirmarPagoWeb(
+                new ConfirmarPagoWebRequest(880L, "777888", "WEB-ok-1"), 10L, "Bearer tok");
+
+        assertThat(res.estado()).isEqualTo(EstadoPago.APROBADO);
+        verify(pagoRepository, never()).save(any(Pago.class));
+    }
+
+    @Test
+    @DisplayName("verificarPagoWeb no revela estado ni monto sin la referencia correcta y marca pagos ya usados")
+    void verificarPagoWeb_referenciaAjenaOPagoUsado_noAprueba() {
+        when(consultaPagoMercadoPago.consultar(123456789L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "WEB-ref-1", new BigDecimal("55.00"))));
+
+        VerificacionPagoWebResponse ajena = pagoService.verificarPagoWeb("123456789", "WEB-adivinada", null);
+        assertThat(ajena.aprobado()).isFalse();
+        assertThat(ajena.estado()).isEqualTo("NO_COINCIDE");
+        assertThat(ajena.monto()).isNull();
+        assertThat(ajena.referenciaExterna()).isEqualTo("WEB-adivinada");
+
+        Pago usado = new Pago();
+        usado.setOrdenId(880L);
+        when(pagoRepository.findByMpPaymentId("123456789")).thenReturn(Optional.of(usado));
+        VerificacionPagoWebResponse yaUsado = pagoService.verificarPagoWeb("123456789", "WEB-ref-1", new BigDecimal("55.00"));
+        assertThat(yaUsado.aprobado()).isFalse();
+        assertThat(yaUsado.estado()).isEqualTo("YA_UTILIZADO");
+    }
 }

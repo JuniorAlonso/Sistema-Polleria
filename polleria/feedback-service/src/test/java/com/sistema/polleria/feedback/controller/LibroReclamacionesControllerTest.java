@@ -123,4 +123,20 @@ class LibroReclamacionesControllerTest {
         mockMvc.perform(get("/feedback/admin/libro-reclamaciones"))
                 .andExpect(status().isOk());
     }
+
+    @org.junit.jupiter.api.Test
+    void laIpDelLimiteNoSeTomaDeLaPrimeraEntradaQueEscribeElCliente() {
+        // Cloud Run (1 proxy): "<lo que mande el cliente>, <IP real añadida por Google>"
+        org.junit.jupiter.api.Assertions.assertEquals("200.10.10.10",
+                LibroReclamacionesController.ipCliente("1.2.3.4, 200.10.10.10", "10.0.0.1", 1));
+        // Vercel -> Cloud Run (2 proxies): la real es la penúltima
+        org.junit.jupiter.api.Assertions.assertEquals("200.10.10.10",
+                LibroReclamacionesController.ipCliente("9.9.9.9, 200.10.10.10, 76.76.21.1", "10.0.0.1", 2));
+        // Sin proxy: se ignora la cabecera (falsificable) y se usa la conexión
+        org.junit.jupiter.api.Assertions.assertEquals("10.0.0.1",
+                LibroReclamacionesController.ipCliente("1.2.3.4", "10.0.0.1", 0));
+        org.junit.jupiter.api.Assertions.assertEquals("10.0.0.1", LibroReclamacionesController.ipCliente(null, "10.0.0.1", 1));
+        // Menos entradas que proxies: la de más a la izquierda disponible
+        org.junit.jupiter.api.Assertions.assertEquals("5.5.5.5", LibroReclamacionesController.ipCliente("5.5.5.5", "10.0.0.1", 2));
+    }
 }

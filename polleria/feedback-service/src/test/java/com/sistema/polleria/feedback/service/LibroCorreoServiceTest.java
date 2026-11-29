@@ -30,14 +30,17 @@ class LibroCorreoServiceTest {
     @Mock
     private HojaReclamacionRepository repo;
 
+    @Mock
+    private ProveedorLibroService proveedor;
+
     @InjectMocks
     private LibroCorreoService correoService;
 
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(correoService, "remitente", "no-reply@sanpollo.pe");
-        ReflectionTestUtils.setField(correoService, "razonSocial", "SAN POLLO GASTRONOMÍA S.A.C.");
-        ReflectionTestUtils.setField(correoService, "ruc", "20608945123");
+        org.mockito.Mockito.lenient().when(proveedor.actual())
+                .thenReturn(new ProveedorLibroService.Proveedor("POLLERIA SAN POLLO DE ICA S.A.C.", "20000000001"));
         ReflectionTestUtils.setField(correoService, "domicilio", "Av. Los Maestros 450, Ica, Perú");
     }
 
@@ -74,7 +77,9 @@ class LibroCorreoServiceTest {
         assertEquals("carlos@example.com", msg.getTo()[0]);
         assertTrue(msg.getSubject().contains("LR-2026-000001"));
         assertTrue(msg.getText().contains("15 días hábiles"));
-        assertTrue(msg.getText().contains("SAN POLLO GASTRONOMÍA S.A.C."));
+        assertTrue(msg.getText().contains("POLLERIA SAN POLLO DE ICA S.A.C. | RUC: 20000000001"),
+                "usa el mismo emisor que las boletas SUNAT");
+        assertTrue(msg.getSubject().contains("POLLERIA SAN POLLO DE ICA S.A.C."));
         assertNotNull(h.getCopiaEnviadaEn());
         verify(repo).save(h);
     }

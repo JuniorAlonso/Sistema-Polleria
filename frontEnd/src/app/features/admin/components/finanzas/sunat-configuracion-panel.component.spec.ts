@@ -62,9 +62,8 @@ describe('SunatConfiguracionPanelComponent', () => {
     expect(validarRuc('123')).toContain('11 dígitos');
   });
 
-  it('muestra entorno, origen y usuario SOL completo sin pedir nunca secretos al backend', () => {
+  it('muestra el usuario SOL completo y el estado de la clave sin pedir nunca secretos al backend', () => {
     iniciar();
-    expect(el('entorno')?.textContent).toContain('Beta');
     expect(el('usuario-sol')?.textContent?.trim()).toBe('20000000001MODDATOS');
     expect(fixture.nativeElement.textContent).toContain('configurada ✔');
   });

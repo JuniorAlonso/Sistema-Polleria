@@ -130,6 +130,10 @@ $authUrl = Get-ConfigOrPlaceholder "AUTH_SERVICE_URL" "https://auth-service-2641
 $ordersUrl = Get-ConfigOrPlaceholder "ORDERS_SERVICE_URL" "https://orders-service-264198079598.us-central1.run.app"
 $paymentsUrl = Get-ConfigOrPlaceholder "PAYMENTS_SERVICE_URL" "https://payments-service-264198079598.us-central1.run.app"
 $financeUrl = Get-ConfigOrPlaceholder "FINANCE_SERVICE_URL" "https://finance-service-264198079598.us-central1.run.app"
+$facturacionUrl = Get-ConfigOrPlaceholder "FACTURACION_SERVICE_URL" "https://facturacion-sunat-service-264198079598.us-central1.run.app"
+# Libro de Reclamaciones: el navegador llega por Vercel (rewrite) -> Cloud Run, asi que la IP real del
+# cliente es la penultima de X-Forwarded-For. Pon 1 si el frontend llama directo a Cloud Run.
+$libroProxies = Get-ConfigOrPlaceholder "LIBRO_PROXIES_CONFIABLES" "2"
 $incidentUrl = Get-ConfigOrPlaceholder "INCIDENT_SERVICE_URL" "https://incident-service-264198079598.us-central1.run.app"
 $notifUrl = Get-ConfigOrPlaceholder "NOTIFICATION_URL" "https://notification-service-264198079598.us-central1.run.app"
 $minioEndpoint = Get-ConfigOrPlaceholder "MINIO_ENDPOINT" "minio.tu-dominio.com"
@@ -248,6 +252,8 @@ $serviceSpecs = @(
             "ORDERS_SERVICE_URL" = $ordersUrl
             "PAYMENTS_SERVICE_URL" = $paymentsUrl
             "FINANCE_SERVICE_URL" = $financeUrl
+            "FACTURACION_SERVICE_URL" = $facturacionUrl
+            "LIBRO_PROXIES_CONFIABLES" = $libroProxies
             "MINIO_ENDPOINT" = $minioEndpoint
             "MINIO_PORT" = $minioPort
             "MINIO_USE_SSL" = $minioUseSsl

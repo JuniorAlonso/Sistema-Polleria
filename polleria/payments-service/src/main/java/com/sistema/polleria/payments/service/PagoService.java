@@ -879,6 +879,14 @@ public class PagoService {
             return new VerificacionPagoWebResponse(false, "NOT_FOUND", paymentId, externalReference, null);
         }
         boolean coincideRef = externalReference.trim().equals(verificado.referenciaExterna());
+        if (!coincideRef) {
+            // Endpoint público: sin la referencia correcta no se revela estado, referencia ni monto del pago.
+            return new VerificacionPagoWebResponse(false, "NO_COINCIDE", paymentId, externalReference, null);
+        }
+        if (pagoRepository.findByMpPaymentId(paymentId).isPresent()) {
+            // Ya respalda una orden: no crear otra con el mismo cobro.
+            return new VerificacionPagoWebResponse(false, "YA_UTILIZADO", paymentId, externalReference, null);
+        }
         boolean coincideMonto = montoEsperado == null
                 || (verificado.monto() != null && verificado.monto().compareTo(montoEsperado) == 0);
         boolean aprobado = verificado.aprobado() && coincideRef && coincideMonto;
@@ -908,6 +916,14 @@ public class PagoService {
                 || !request.referenciaExterna().trim().equals(verificado.referenciaExterna())) {
             throw new IllegalStateException(
                     "El pago de Mercado Pago no está aprobado o no coincide con la referencia");
+        }
+
+        // Un mismo cobro aprobado no puede pagar dos pedidos (antes se podía confirmar cualquier orden del mismo monto).
+        var usado = pagoRepository.findByMpPaymentId(paymentId).orElse(null);
+        if (usado != null && !request.ordenId().equals(usado.getOrdenId())) {
+            log.warn("Intento de reutilizar el pago MP {} (ya usado en la orden {}) para la orden {}",
+                    paymentId, usado.getOrdenId(), request.ordenId());
+            throw new IllegalStateException("Este pago de Mercado Pago ya se usó para otro pedido");
         }
 
         OrdenesClient.OrdenInfo orden = obtenerOrden(request.ordenId());

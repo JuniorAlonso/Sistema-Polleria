@@ -17,6 +17,9 @@ public interface PagoRepository extends JpaRepository<Pago, Long> {
 
     Optional<Pago> findByOrdenId(Long ordenId);
 
+    /** Un pago de Mercado Pago solo puede respaldar UNA orden (evita reutilizarlo en otro pedido). */
+    Optional<Pago> findByMpPaymentId(String mpPaymentId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Pago p WHERE p.ordenId = :ordenId")
     Optional<Pago> buscarPorOrdenIdConBloqueo(@Param("ordenId") Long ordenId);

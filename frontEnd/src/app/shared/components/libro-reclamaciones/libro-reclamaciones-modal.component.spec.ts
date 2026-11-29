@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { LibroReclamacionesModalComponent } from './libro-reclamaciones-modal.component';
 import { FeedbackService } from '../../../core/services/feedback.service';
+import { EmisorPublicoService } from '../../../core/services/emisor-publico.service';
 
 describe('LibroReclamacionesModalComponent', () => {
   let component: LibroReclamacionesModalComponent;
@@ -13,12 +15,22 @@ describe('LibroReclamacionesModalComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [LibroReclamacionesModalComponent],
-      providers: [{ provide: FeedbackService, useValue: feedbackSpy }]
+      providers: [
+        { provide: FeedbackService, useValue: feedbackSpy },
+        { provide: EmisorPublicoService, useValue: { emisor: signal({ ruc: '20100070970', razonSocial: 'EMPRESA WEB S.A.C.', nombreComercial: 'WEB', direccion: 'AV 1' }), cargar: () => {} } }
+      ]
     }).compileComponents();
 
     fixture = TestBed.createComponent(LibroReclamacionesModalComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('muestra la razón social y el RUC del emisor SUNAT (no un RUC fijo)', () => {
+    const texto = fixture.nativeElement.querySelector('[data-testid="proveedor-libro"]')?.textContent ?? '';
+    expect(texto).toContain('EMPRESA WEB S.A.C.');
+    expect(texto).toContain('RUC 20100070970');
+    expect(texto).not.toContain('20608945123');
   });
 
   it('no envía si el formulario es inválido y muestra mensaje de error', () => {
