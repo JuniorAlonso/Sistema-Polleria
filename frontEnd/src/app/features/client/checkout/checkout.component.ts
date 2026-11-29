@@ -1,5 +1,5 @@
 import { etiquetaPedido, ticketRecojo } from '../../../core/utils/pedido';
-import { Component, inject, signal, computed, effect, OnInit } from '@angular/core';
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +12,6 @@ import { NotificationService } from '../../../core/services/notification.service
 import { Order, OrderType, PaymentMethod } from '../../../core/models/order.model';
 import { PaymentService } from '../../../core/services/payment.service';
 import { AuthService } from '../../../core/services/auth.service';
-import { parsePositiveIntId } from '../../../core/utils/id';
 import {
   esCelularValido as validarCelular,
   mensajeErrorCelular as obtenerMensajeErrorCelular,
@@ -21,6 +20,8 @@ import {
 
 /** sessionStorage key of the checkout form a guest leaves to log in (S1). */
 const CLAVE_BORRADOR = 'polleria_checkout_borrador';
+/** localStorage key holding an unpaid web checkout draft until Mercado Pago confirms success. */
+const CLAVE_MP_DRAFT = 'sanpollo_mp_pending_draft';
 
 interface BorradorCheckout {
   tipoPedido: OrderType;
@@ -267,7 +268,7 @@ interface BorradorCheckout {
                 <span>PAGO EN EFECTIVO NO DISPONIBLE</span>
               </div>
               <p class="text-[11px] leading-relaxed">
-                Este número o dirección registra una sanción por <strong>Pedido Fantasma / No recogido</strong>. Por eso ocultamos el pago contra entrega: para continuar debes pagar en línea con <strong>Tarjeta</strong> o <strong>Yape OTP</strong>.
+                Este número o dirección registra una sanción por <strong>Pedido Fantasma / No recogido</strong>. Por eso ocultamos el pago contra entrega: para continuar debes pagar en línea con <strong>Mercado Pago</strong>.
               </p>
             </div>
           } @else if (sancionNoVerificada()) {
@@ -296,8 +297,8 @@ interface BorradorCheckout {
                   'border-2 border-polleria-gold bg-black/50 text-white shadow-md' : 
                   'border-white/15 bg-black/20 text-white/70 hover:bg-black/30'"
               >
-                <span>TARJETA</span>
-                <span class="text-[9px] text-white/50">Mercado Pago</span>
+                <span>MERCADO PAGO</span>
+                <span class="text-[9px] text-white/50">Pago en línea</span>
               </button>
 
               <button 
@@ -436,18 +437,6 @@ export class CheckoutComponent implements OnInit {
   readonly sancionNoVerificada = signal<boolean>(false);
   /** S1: a guest pressed pay; they are invited to log in or sign up instead of losing the order. */
   readonly mostrarModalLogin = signal<boolean>(false);
-  /** Order already created for a card attempt, kept only while cart/method/type match. */
-  private ordenTarjetaPendiente: Order | null = null;
-
-  constructor() {
-    effect(() => {
-      // Cualquier cambio en carrito, tipo de entrega o método invalida reintentos sobre órdenes viejas (FE-06)
-      this.cart.items();
-      this.tipoPedido();
-      this.metodoPago();
-      this.ordenTarjetaPendiente = null;
-    });
-  }
 
   direccion = '';
   celular = '';
@@ -695,11 +684,13 @@ export class CheckoutComponent implements OnInit {
     }
   }
 
-  private procesarMercadoPagoTarjeta(celularCliente: string): void {
-    this.isProcessing.set(true);
+  private construirOrderData(
+    celularCliente: string,
+    estado: Order['estado'],
+    metodoPago: PaymentMethod
+  ): Order {
     const currentUser = this.auth.currentUser();
-
-    const orderData: Order = {
+    return {
       id: '0',
       codigoSeguimiento: '',
       cliente: {
@@ -711,9 +702,8 @@ export class CheckoutComponent implements OnInit {
       },
       items: [...this.cart.items()],
       tipo: this.tipoPedido(),
-      // Opens waiting for payment; the backend expires it after 15 min if never paid.
-      estado: 'PENDIENTE_PAGO',
-      metodoPago: 'TARJETA',
+      estado,
+      metodoPago,
       subtotal: this.cart.subtotal(),
       costoEnvio: this.tipoPedido() === 'DELIVERY' ? this.cart.costoEnvio() : 0,
       descuento: 0,
@@ -722,76 +712,47 @@ export class CheckoutComponent implements OnInit {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-
-    // Retry after a preference failure only if the current cart/order matches (FE-06).
-    if (this.ordenPendienteCoincide(this.ordenTarjetaPendiente, orderData)) {
-      this.pagarConTarjeta(this.ordenTarjetaPendiente!);
-      return;
-    }
-    this.ordenTarjetaPendiente = null;
-
-    this.ordersService.createOrder(orderData).subscribe({
-      next: (createdOrder) => {
-        this.ordenTarjetaPendiente = { ...createdOrder, items: [...this.cart.items()] };
-        this.pagarConTarjeta(createdOrder);
-      },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.notify.showError('No se pudo registrar la orden', this.mensajeError(err, 'Intenta nuevamente.'));
-      }
-    });
   }
 
-  private ordenPendienteCoincide(pendiente: Order | null, actual: Order): boolean {
-    if (!pendiente) return false;
-    if (Math.abs((pendiente.total ?? 0) - (actual.total ?? 0)) > 0.009) return false;
-    if (pendiente.tipo && pendiente.tipo !== actual.tipo) return false;
-    if (pendiente.items && pendiente.items.length > 0) {
-      const firmaPendiente = pendiente.items.map(i => `${i.product.id}:${i.cantidad}`).sort().join('|');
-      const firmaActual = actual.items.map(i => `${i.product.id}:${i.cantidad}`).sort().join('|');
-      return firmaPendiente === firmaActual;
-    }
-    return true;
-  }
+  private procesarMercadoPagoTarjeta(celularCliente: string): void {
+    this.isProcessing.set(true);
 
-  private pagarConTarjeta(createdOrder: Order): void {
-    const realOrderId = parsePositiveIntId(createdOrder.id);
-    if (!realOrderId) {
-      this.isProcessing.set(false);
-      this.notify.showError('Error de orden', 'El identificador de la orden no es válido.');
-      return;
-    }
+    const orderData = this.construirOrderData(celularCliente, 'PENDIENTE_PAGO', 'TARJETA');
+    const sufijo = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const referenciaExterna = `WEB-${sufijo}`;
 
-    this.paymentService.crearPreferenciaMercadoPago(realOrderId, createdOrder.total).subscribe({
+    // Deferred creation: never create the order or payment until Mercado Pago confirms success.
+    this.paymentService.crearPreferenciaMercadoPagoWeb(
+      orderData.total,
+      'Pedido Web - El San Pollo',
+      referenciaExterna
+    ).subscribe({
       next: (pref) => {
         this.isProcessing.set(false);
-        const checkoutUrl = pref.checkoutUrl || pref.sandboxInitPoint || pref.initPoint;
+        const checkoutUrl = pref?.checkoutUrl;
         if (checkoutUrl) {
-          this.ordenTarjetaPendiente = null;
           try {
             if (typeof window !== 'undefined' && window.localStorage) {
-              localStorage.setItem('sanpollo_last_order', JSON.stringify({
-                ordenId: realOrderId,
-                pagoId: pref.pagoId,
-                code: createdOrder.codigoSeguimiento,
-                codigo: createdOrder.codigoSeguimiento,
-                total: createdOrder.total,
-                estado: createdOrder.estado
+              localStorage.setItem(CLAVE_MP_DRAFT, JSON.stringify({
+                orderData,
+                referenciaExterna: pref.referenciaExterna || referenciaExterna,
+                total: orderData.total
               }));
-              localStorage.setItem('sanpollo_current_order', JSON.stringify(createdOrder));
+              localStorage.removeItem('sanpollo_last_order');
+              localStorage.removeItem('sanpollo_current_order');
             }
           } catch (e) {
-            console.warn('No se pudo guardar la orden en localStorage', e);
+            console.warn('No se pudo guardar el borrador de pago en localStorage', e);
           }
 
           this.notify.showSuccess('Redirigiendo a Mercado Pago...');
-          setTimeout(() => {
-            window.location.href = checkoutUrl;
-          }, 400);
+          this.navegarAUrl(checkoutUrl);
         } else {
           this.notify.showError(
             'Mercado Pago no devolvió el enlace de pago',
-            'Tu pedido quedó registrado, pero no pudimos iniciar el pago. Intenta de nuevo o elige otro medio.'
+            'No pudimos iniciar el pago. Intenta de nuevo o elige otro medio.'
           );
         }
       },
@@ -800,6 +761,12 @@ export class CheckoutComponent implements OnInit {
         this.notify.showError('No se pudo conectar con Mercado Pago', this.mensajeError(err, 'Intenta nuevamente.'));
       }
     });
+  }
+
+  protected navegarAUrl(url: string): void {
+    if (typeof window !== 'undefined') {
+      window.location.href = url;
+    }
   }
 
   /** Pickup orders are handed over only against POL-<id>: the customer learns it right away. */
@@ -821,31 +788,17 @@ export class CheckoutComponent implements OnInit {
     }
 
     this.isProcessing.set(true);
-    const currentUser = this.auth.currentUser();
-
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(CLAVE_MP_DRAFT);
+      }
+    } catch {
+      // Ignore storage cleanup error
+    }
     const orderData: Order = {
-      id: '0',
-      codigoSeguimiento: '',
-      cliente: {
-        nombre: currentUser?.nombre || 'Cliente San Pollo',
-        celular: celularCliente,
-        correo: currentUser?.correo,
-        direccion: this.tipoPedido() === 'DELIVERY' ? this.direccion : 'Recojo en Tienda San Pollo Principal',
-        referencia: this.instrucciones
-      },
-      items: [...this.cart.items()],
-      tipo: this.tipoPedido(),
-      estado: 'PENDIENTE_CONFIRMACION',
-      metodoPago: 'EFECTIVO_CONTRAENTREGA',
-      subtotal: this.cart.subtotal(),
-      costoEnvio: this.tipoPedido() === 'DELIVERY' ? this.cart.costoEnvio() : 0,
-      descuento: 0,
-      total: this.totalPagar(),
-      notasGenerales: this.instrucciones,
+      ...this.construirOrderData(celularCliente, 'PENDIENTE_CONFIRMACION', 'EFECTIVO_CONTRAENTREGA'),
       montoPagaCon: paga,
-      vueltoEstimado: this.calcularVuelto(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      vueltoEstimado: this.calcularVuelto()
     };
 
     this.ordersService.createOrder(orderData).subscribe({

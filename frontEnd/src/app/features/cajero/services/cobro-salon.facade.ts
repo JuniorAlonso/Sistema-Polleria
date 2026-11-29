@@ -32,6 +32,7 @@ export interface ResultadoInicioMercadoPago {
   yaAprobado: boolean;
   checkoutUrl: string | null;
   pagoId?: number;
+  referenciaExterna?: string;
 }
 
 const ESTADOS_CERRADOS = ['COMPLETADO', 'ENTREGADO', 'CANCELADO'];
@@ -90,11 +91,15 @@ export class CobroSalonFacade {
           } satisfies ErrorCobro));
         }
         return this.verificarMesa(orden).pipe(
-          switchMap(() => this.pagos.crearPreferenciaMercadoPago(orden.id, orden.total)),
+          switchMap(() => this.pagos.crearPreferenciaMercadoPagoWeb(
+            orden.total,
+            `Comanda #${orden.id} - El San Pollo`,
+            `SALON-${orden.id}-${Date.now()}`
+          )),
           map(pref => ({
             yaAprobado: false,
-            checkoutUrl: pref.checkoutUrl || pref.sandboxInitPoint || pref.initPoint || null,
-            pagoId: pref.pagoId
+            checkoutUrl: pref.checkoutUrl || null,
+            referenciaExterna: pref.referenciaExterna
           })),
           catchError(err => throwError(() => this.esErrorCobro(err)
             ? err

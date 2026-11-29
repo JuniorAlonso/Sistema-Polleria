@@ -3,14 +3,30 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PaymentService } from '../../../core/services/payment.service';
 import { OrdersService } from '../../../core/services/orders.service';
+import { OrdersApiService } from '../../../core/api/orders-api.service';
+import { FinanceService } from '../../../core/services/finance.service';
 import { CartService } from '../../../core/services/cart.service';
+import { Order } from '../../../core/models/order.model';
+import { DatosFiscales } from '../../cajero/models/datos-fiscales';
 import { parsePositiveIntId } from '../../../core/utils/id';
 import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
-import { Observable, Subscription, catchError, interval, map, of } from 'rxjs';
+import { Observable, Subscription, catchError, interval, map, of, switchMap } from 'rxjs';
 
 type StatusType = 'SUCCESS' | 'FAILURE' | 'PENDING';
 
 const MAX_INTENTOS_POLLING = 20;
+const CLAVE_MP_DRAFT = 'sanpollo_mp_pending_draft';
+
+interface MercadoPagoPendingDraft {
+  origen?: 'WEB' | 'CAJERO_MOSTRADOR' | 'CAJERO_SALON';
+  orderData?: Order;
+  crearOrdenBody?: Record<string, unknown>;
+  ordenId?: number | string;
+  codigoOrden?: string;
+  datosFiscales?: DatosFiscales;
+  referenciaExterna: string;
+  total: number;
+}
 
 @Component({
   selector: 'app-checkout-status',
@@ -99,6 +115,17 @@ const MAX_INTENTOS_POLLING = 20;
                 <p class="text-[11px] text-slate-400">
                   Redirigiendo a caja en <span class="font-bold text-emerald-400">{{ countdown() }}s</span>...
                 </p>
+              } @else if (volverACajero()) {
+                <a 
+                  [routerLink]="['/cajero']" 
+                  class="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-98 text-slate-950 font-display text-sm tracking-wider uppercase font-black transition duration-200 shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>VOLVER A CAJA</span>
+                </a>
+
+                <p class="text-[11px] text-slate-400">
+                  Redirigiendo a caja en <span class="font-bold text-emerald-400">{{ countdown() }}s</span>...
+                </p>
               } @else {
                 <a 
                   [routerLink]="['/tracking']" 
@@ -154,16 +181,25 @@ const MAX_INTENTOS_POLLING = 20;
 
             <!-- Action Buttons -->
             <div class="space-y-2.5 pt-2">
-              <a 
-                routerLink="/checkout" 
-                [queryParams]="{ status: 'failure' }"
-                class="w-full py-3.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-display text-sm tracking-wider uppercase font-black transition duration-200 shadow-xl shadow-rose-600/30 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>REINTENTAR EN CHECKOUT</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                </svg>
-              </a>
+              @if (volverACajero()) {
+                <a 
+                  routerLink="/cajero" 
+                  class="w-full py-3.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-display text-sm tracking-wider uppercase font-black transition duration-200 shadow-xl shadow-rose-600/30 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>VOLVER A CAJA</span>
+                </a>
+              } @else {
+                <a 
+                  routerLink="/checkout" 
+                  [queryParams]="{ status: 'failure' }"
+                  class="w-full py-3.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-display text-sm tracking-wider uppercase font-black transition duration-200 shadow-xl shadow-rose-600/30 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>REINTENTAR EN CHECKOUT</span>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                  </svg>
+                </a>
+              }
 
               <a 
                 routerLink="/menu" 
@@ -251,6 +287,8 @@ export class CheckoutStatusComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private paymentService = inject(PaymentService);
   private ordersService = inject(OrdersService);
+  private ordersApi = inject(OrdersApiService, { optional: true });
+  private financeService = inject(FinanceService, { optional: true });
   private cartService = inject(CartService);
   private platformId = inject(PLATFORM_ID);
 
@@ -263,6 +301,7 @@ export class CheckoutStatusComponent implements OnInit, OnDestroy {
   readonly orderTotal = signal<number>(0);
   readonly countdown = signal<number>(6);
   readonly cajeroOrdenId = signal<string | null>(null);
+  readonly volverACajero = signal<boolean>(false);
 
   private pollingSub?: Subscription;
   private countdownSub?: Subscription;
@@ -297,6 +336,13 @@ export class CheckoutStatusComponent implements OnInit, OnDestroy {
       }
 
       this.resolverDatosPedido();
+
+      const draft = this.leerDraftWeb();
+      const esFlujoDraftWeb = !!draft && (!extRef || /^(WEB|MOSTRADOR|SALON)-/.test(String(extRef)));
+      if (esFlujoDraftWeb) {
+        this.procesarRetornoDraftWeb(draft, url, mpStatus, pId ? String(pId) : '', extRef ? String(extRef) : '');
+        return;
+      }
 
       if (!extRef && this.pagoId) {
         extRef = String(this.pagoId);
@@ -410,6 +456,158 @@ export class CheckoutStatusComponent implements OnInit, OnDestroy {
     }
   }
 
+  private leerDraftWeb(): MercadoPagoPendingDraft | null {
+    if (!isPlatformBrowser(this.platformId) || !window.localStorage) return null;
+    try {
+      const raw = localStorage.getItem(CLAVE_MP_DRAFT);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<MercadoPagoPendingDraft>;
+      if (!parsed || !parsed.referenciaExterna) return null;
+      const tienePayload = Boolean(parsed.orderData || parsed.crearOrdenBody || parsed.ordenId);
+      if (!tienePayload) return null;
+      return {
+        origen: parsed.origen ?? 'WEB',
+        orderData: parsed.orderData,
+        crearOrdenBody: parsed.crearOrdenBody,
+        ordenId: parsed.ordenId,
+        codigoOrden: parsed.codigoOrden,
+        datosFiscales: parsed.datosFiscales,
+        referenciaExterna: String(parsed.referenciaExterna),
+        total: Number(parsed.total ?? parsed.orderData?.total ?? 0)
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private limpiarDraftWeb(): void {
+    if (!isPlatformBrowser(this.platformId) || !window.localStorage) return;
+    try {
+      localStorage.removeItem(CLAVE_MP_DRAFT);
+    } catch {
+      // Ignore storage cleanup error
+    }
+  }
+
+  private procesarRetornoDraftWeb(
+    draft: MercadoPagoPendingDraft,
+    url: string,
+    mpStatus: string | undefined,
+    paymentId: string,
+    extRef: string
+  ): void {
+    const origen = draft.origen ?? 'WEB';
+    this.volverACajero.set(origen === 'CAJERO_MOSTRADOR' || origen === 'CAJERO_SALON');
+    this.orderTotal.set(draft.total);
+
+    if (!url.includes('/success') || mpStatus !== 'approved' || !paymentId) {
+      this.currentStatus.set('FAILURE');
+      if (url.includes('/failure') || mpStatus === 'rejected') {
+        this.limpiarDraftWeb();
+      }
+      return;
+    }
+
+    const referencia = extRef || draft.referenciaExterna;
+    this.currentStatus.set('PENDING');
+
+    this.paymentService.verificarPagoWeb(paymentId, referencia, draft.total).pipe(
+      switchMap(verif => {
+        if (!verif?.aprobado) {
+          return of(null);
+        }
+        const refVerificada = verif.referenciaExterna || referencia;
+
+        if (origen === 'CAJERO_SALON') {
+          const salonOrdenId = parsePositiveIntId(draft.ordenId ?? '');
+          if (!salonOrdenId) return of(null);
+          return this.paymentService.confirmarPagoWeb(salonOrdenId, paymentId, refVerificada).pipe(
+            map(tx => ({
+              origen: 'CAJERO_SALON' as const,
+              tx,
+              ordenId: salonOrdenId,
+              trackingCode: draft.codigoOrden || `POL-${salonOrdenId}`,
+              total: draft.total
+            }))
+          );
+        }
+
+        if (origen === 'CAJERO_MOSTRADOR') {
+          if (!this.ordersApi || !draft.crearOrdenBody) return of(null);
+          return this.ordersApi.crear(draft.crearOrdenBody).pipe(
+            switchMap(dto => {
+              const realOrderId = parsePositiveIntId(dto.id);
+              if (!realOrderId) return of(null);
+              return this.paymentService.confirmarPagoWeb(realOrderId, paymentId, refVerificada).pipe(
+                switchMap(tx => {
+                  if (tx?.estado !== 'APROBADO') {
+                    return of({ origen: 'CAJERO_MOSTRADOR' as const, tx, trackingCode: `POL-${realOrderId}`, total: Number(dto.total ?? draft.total) });
+                  }
+                  const datosComprobante: DatosFiscales = draft.datosFiscales ?? { tipo: 'BOLETA', nombre: 'Mostrador' };
+                  const caja$ = this.financeService
+                    ? this.financeService.registrarVentaEnCaja(realOrderId, datosComprobante, false).pipe(catchError(() => of(null)))
+                    : of(null);
+                  return caja$.pipe(
+                    map(() => ({
+                      origen: 'CAJERO_MOSTRADOR' as const,
+                      tx,
+                      trackingCode: `POL-${realOrderId}`,
+                      total: Number(dto.total ?? draft.total)
+                    }))
+                  );
+                })
+              );
+            })
+          );
+        }
+
+        if (!draft.orderData) return of(null);
+        return this.ordersService.createOrder(draft.orderData).pipe(
+          switchMap(createdOrder => {
+            const realOrderId = parsePositiveIntId(createdOrder.id);
+            if (!realOrderId) return of(null);
+            return this.paymentService.confirmarPagoWeb(realOrderId, paymentId, refVerificada).pipe(
+              map(tx => ({
+                origen: 'WEB' as const,
+                tx,
+                trackingCode: createdOrder.codigoSeguimiento || '',
+                total: createdOrder.total ?? draft.total
+              }))
+            );
+          })
+        );
+      }),
+      catchError(() => of(null))
+    ).subscribe(resultado => {
+      if (resultado && resultado.tx?.estado === 'APROBADO') {
+        this.trackingCode.set(resultado.trackingCode);
+        this.orderTotal.set(resultado.total);
+        this.limpiarDraftWeb();
+
+        if (resultado.origen === 'CAJERO_SALON') {
+          this.cajeroOrdenId.set(String(resultado.ordenId));
+          if (isPlatformBrowser(this.platformId) && window.localStorage) {
+            try {
+              localStorage.setItem('sanpollo_cajero_cobro', JSON.stringify({
+                ordenId: resultado.ordenId,
+                datosFiscales: draft.datosFiscales
+              }));
+            } catch {
+              // Storage unavailable; mpOrdenId query param still completes closing.
+            }
+          }
+        } else if (resultado.origen === 'WEB') {
+          this.cartService.clearCart();
+        }
+
+        this.currentStatus.set('SUCCESS');
+        this.iniciarCountdownRedireccion();
+        return;
+      }
+      this.currentStatus.set('FAILURE');
+    });
+  }
+
   private limpiarEstadoGuardado(): void {
     if (isPlatformBrowser(this.platformId) && window.localStorage) {
       try {
@@ -478,6 +676,8 @@ export class CheckoutStatusComponent implements OnInit, OnDestroy {
         const mpOrdenId = this.cajeroOrdenId();
         if (mpOrdenId) {
           this.router.navigate(['/cajero'], { queryParams: { mpOrdenId } });
+        } else if (this.volverACajero()) {
+          this.router.navigate(['/cajero']);
         } else {
           this.router.navigate(['/tracking'], {
             queryParams: this.trackingCode() ? { code: this.trackingCode() } : undefined

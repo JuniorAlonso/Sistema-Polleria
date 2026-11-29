@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
 import { TicketVista } from '../models/cajero.models';
+import { formatearMetodoCobro } from '../models/cobro-metodo.helpers';
 import { BackendComprobanteResponse } from '../../../core/models/api-contracts.model';
 import { EnvioSunatResponse } from '../../../core/api/facturacion-sunat-api.service';
 
@@ -48,6 +49,14 @@ export type TicketComprobanteVista = TicketVista & { comprobante?: BackendCompro
                 }
               </div>
             </div>
+
+            @if (codigoRecojo; as codigo) {
+              <div data-testid="ticket-codigo-recojo" class="p-3 rounded-xl bg-slate-100 border-2 border-dashed border-slate-400 text-center space-y-0.5">
+                <span class="block text-[10px] font-bold uppercase tracking-widest text-slate-500">Ticket de Recojo</span>
+                <p class="font-mono text-2xl font-black tracking-wider text-slate-900">{{ codigo }}</p>
+                <p class="text-[10px] text-slate-600">Presenta este código en mostrador al retirar tu pedido.</p>
+              </div>
+            }
 
             <!-- Datos de la Venta -->
             <div class="text-xs space-y-1 font-mono text-slate-700 border-b border-dashed border-slate-300 pb-3">
@@ -111,9 +120,9 @@ export type TicketComprobanteVista = TicketVista & { comprobante?: BackendCompro
               </div>
               <div class="flex justify-between text-slate-700 pt-2 border-t border-slate-200">
                 <span>MÉTODO:</span>
-                <span class="font-bold">{{ ticket().metodo }}</span>
+                <span class="font-bold">{{ formatearMetodoCobro(ticket().metodo) }}</span>
               </div>
-              @if (ticket().metodo === 'EFECTIVO') {
+              @if (formatearMetodoCobro(ticket().metodo) === 'Efectivo') {
                 <div class="flex justify-between text-slate-600">
                   <span>RECIBIDO:</span>
                   <span>{{ ticket().efectivoRecibido | currencyPEN }}</span>
@@ -247,6 +256,8 @@ export class CajeroTicketModalComponent {
   readonly descargarXml = output<number>();
   readonly descargarCdr = output<number>();
 
+  protected readonly formatearMetodoCobro = formatearMetodoCobro;
+
   /** Receipt emitted by the backend; null when emission failed or is unknown. */
   protected get comprobante(): BackendComprobanteResponse | null {
     return this.ticket().comprobante ?? null;
@@ -287,6 +298,21 @@ export class CajeroTicketModalComponent {
   protected get tipoOrden(): string {
     const t = this.ticket() as any;
     return t?.tipo || t?.tipoOrden || '—';
+  }
+
+  protected get codigoRecojo(): string | null {
+    const tipo = String(this.tipoOrden).toUpperCase();
+    if (tipo !== 'RECOJO' && tipo !== 'RECOJO_EN_TIENDA') {
+      return null;
+    }
+    const t = this.ticket() as any;
+    const raw = t?.codigoOrden ?? this.comprobante?.ordenId ?? t?.ordenId;
+    if (raw === null || raw === undefined) return null;
+    const texto = String(raw).trim().toUpperCase();
+    if (!texto) return null;
+    if (texto.startsWith('POL-')) return texto;
+    const limpio = texto.replace(/^ORD-/, '');
+    return /^\d+$/.test(limpio) ? `POL-${limpio}` : texto;
   }
 
   protected get totalMonto(): number {

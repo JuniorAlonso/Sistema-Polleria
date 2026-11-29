@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
 import { Order } from '../../../core/models/order.model';
 import { getCodeNum } from './delivery.utils';
+import { formatearMetodoCobro } from '../../cajero/models/cobro-metodo.helpers';
 
 @Component({
   selector: 'app-delivery-history',
@@ -35,7 +36,7 @@ import { getCodeNum } from './delivery.utils';
                         <td class="p-3 font-mono font-bold text-white">#{{ getCodeNum(order.codigoSeguimiento) }}</td>
                         <td class="p-3 font-bold">{{ order.cliente.nombre }}</td>
                         <td class="p-3 text-slate-400">{{ order.cliente.direccion }}</td>
-                        <td class="p-3 font-mono text-sky-400">{{ order.metodoPago || 'CONTRAENTREGA' }}</td>
+                        <td class="p-3 font-mono text-sky-400">{{ formatearMetodoCobro(order.metodoPago || 'CONTRAENTREGA') }}</td>
                         <td class="p-3 font-display font-bold text-polleria-gold">{{ order.total | currencyPEN }}</td>
                         <td class="p-3">
                           <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
@@ -61,4 +62,5 @@ import { getCodeNum } from './delivery.utils';
 export class DeliveryHistoryComponent {
   readonly orders = input.required<Order[]>();
   readonly getCodeNum = getCodeNum;
+  protected readonly formatearMetodoCobro = formatearMetodoCobro;
 }

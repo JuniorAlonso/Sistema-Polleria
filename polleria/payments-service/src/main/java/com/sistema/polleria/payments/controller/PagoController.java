@@ -79,6 +79,46 @@ public class PagoController {
     }
 
     /**
+     * Web-checkout preference without creating any DB order or payment yet; both are created only
+     * once Mercado Pago returns an approved payment_id.
+     */
+    @PostMapping("/mercadopago/preferencia-web")
+    @ResponseStatus(HttpStatus.OK)
+    public com.sistema.polleria.payments.dto.PreferenciaWebResponse crearPreferenciaWeb(
+            @Valid @RequestBody com.sistema.polleria.payments.dto.PreferenciaWebRequest request,
+            Principal principal) {
+        Long clienteId = extractUserId(principal);
+        return pagoService.crearPreferenciaWeb(request, clienteId);
+    }
+
+    /**
+     * Read-only verification against Mercado Pago before creating the client's web order.
+     */
+    @GetMapping("/mercadopago/verificar-web")
+    @ResponseStatus(HttpStatus.OK)
+    public com.sistema.polleria.payments.dto.VerificacionPagoWebResponse verificarPagoWeb(
+            @RequestParam(value = "payment_id", required = false) String paymentId,
+            @RequestParam(value = "collection_id", required = false) String collectionId,
+            @RequestParam(value = "external_reference", required = false) String externalReference,
+            @RequestParam(value = "monto", required = false) java.math.BigDecimal monto) {
+        String pId = (paymentId != null && !paymentId.isBlank()) ? paymentId : collectionId;
+        return pagoService.verificarPagoWeb(pId, externalReference, monto);
+    }
+
+    /**
+     * Registers an approved Pago and notifies orders-service after the client's web order was created.
+     */
+    @PostMapping("/mercadopago/confirmar-web")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PagoResponse confirmarPagoWeb(
+            @Valid @RequestBody com.sistema.polleria.payments.dto.ConfirmarPagoWebRequest request,
+            Principal principal,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        Long clienteId = extractUserId(principal);
+        return pagoService.confirmarPagoWeb(request, clienteId, authorization != null ? authorization : "");
+    }
+
+    /**
      * Listar medios de pago disponibles en Mercado Pago.
      * Público para que el checkout web pueda consultar las opciones de pago
      * activas.

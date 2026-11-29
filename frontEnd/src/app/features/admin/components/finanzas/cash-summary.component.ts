@@ -51,12 +51,12 @@ import { ArqueoCaja, BalanceDiario } from '../../../../core/models/finance.model
               <p class="text-[10px] text-slate-400">Ventas en efectivo del día</p>
             </div>
             <div class="p-4 rounded-2xl bg-[#14161a] border border-white/10 space-y-1">
-              <span class="text-[11px] text-slate-400 uppercase font-bold">Pasarelas (Yape / Tarjetas)</span>
+              <span class="text-[11px] text-slate-400 uppercase font-bold">Pagos Digitales (Mercado Pago / Yape)</span>
               <p data-testid="summary-digital" class="font-display text-2xl font-black text-sky-400">
                 {{ ventasNoEfectivo() | currencyPEN }}
               </p>
               <p class="text-[10px] text-slate-400">
-                Digital {{ (balanceDiario()?.ingresos?.pasarelaDigital || 0) | currencyPEN }} • POS {{ (balanceDiario()?.ingresos?.posFisicoSalon || 0) | currencyPEN }}
+                Mercado Pago {{ (balanceDiario()?.ingresos?.pasarelaDigital || 0) | currencyPEN }} • Yape {{ (balanceDiario()?.ingresos?.posFisicoSalon || 0) | currencyPEN }}
               </p>
             </div>
             <div class="p-4 rounded-2xl bg-[#14161a] border border-white/10 space-y-1">

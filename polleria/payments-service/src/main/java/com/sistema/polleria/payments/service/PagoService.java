@@ -3,10 +3,14 @@ package com.sistema.polleria.payments.service;
 import com.sistema.polleria.payments.dto.CobroEfectivoRequest;
 import com.mercadopago.resources.paymentmethod.PaymentMethod;
 import com.sistema.polleria.payments.dto.ConfirmarPagoRequest;
+import com.sistema.polleria.payments.dto.ConfirmarPagoWebRequest;
 import com.sistema.polleria.payments.dto.EfectivoPendienteResponse;
 import com.sistema.polleria.payments.dto.IniciarPagoRequest;
 import com.sistema.polleria.payments.dto.PagoResponse;
+import com.sistema.polleria.payments.dto.PreferenciaWebRequest;
+import com.sistema.polleria.payments.dto.PreferenciaWebResponse;
 import com.sistema.polleria.payments.dto.RegistrarComprobanteRequest;
+import com.sistema.polleria.payments.dto.VerificacionPagoWebResponse;
 import com.sistema.polleria.payments.dto.VerificarPagoRequest;
 import com.sistema.polleria.payments.dto.YapeOtpPagoRequest;
 import com.sistema.polleria.payments.entity.EstadoPago;
@@ -845,6 +849,106 @@ public class PagoService {
         IniciarPagoRequest conTotal = new IniciarPagoRequest(request.ordenId(), orden.total(),
                 MetodoPago.TARJETA, request.tokenPasarela(), request.telefonoYape());
         return mercadoPagoGateway.crearPreferencia(conTotal, clienteId != null ? clienteId : CLIENTE_ANONIMO);
+    }
+
+    /**
+     * Generates a web-checkout Mercado Pago preference without writing any Pago row to the DB.
+     */
+    public PreferenciaWebResponse crearPreferenciaWeb(PreferenciaWebRequest request, Long clienteId) {
+        String ref = (request.referenciaExterna() != null && !request.referenciaExterna().isBlank())
+                ? request.referenciaExterna().trim()
+                : "WEB-" + java.util.UUID.randomUUID();
+        return mercadoPagoGateway.crearPreferenciaWebSinRegistro(
+                request.monto(),
+                request.descripcion(),
+                ref,
+                clienteId != null ? clienteId : CLIENTE_ANONIMO
+        );
+    }
+
+    /**
+     * Read-only verification of a Mercado Pago payment before the client checkout creates the order.
+     */
+    public VerificacionPagoWebResponse verificarPagoWeb(String paymentId, String externalReference, BigDecimal montoEsperado) {
+        if (paymentId == null || !paymentId.matches("\\d+")
+                || externalReference == null || externalReference.isBlank()) {
+            return new VerificacionPagoWebResponse(false, "INVALID", paymentId, externalReference, null);
+        }
+        var verificado = consultaPagoMercadoPago.consultar(Long.parseLong(paymentId)).orElse(null);
+        if (verificado == null) {
+            return new VerificacionPagoWebResponse(false, "NOT_FOUND", paymentId, externalReference, null);
+        }
+        boolean coincideRef = externalReference.trim().equals(verificado.referenciaExterna());
+        boolean coincideMonto = montoEsperado == null
+                || (verificado.monto() != null && verificado.monto().compareTo(montoEsperado) == 0);
+        boolean aprobado = verificado.aprobado() && coincideRef && coincideMonto;
+        return new VerificacionPagoWebResponse(
+                aprobado,
+                verificado.estado(),
+                paymentId,
+                verificado.referenciaExterna(),
+                verificado.monto()
+        );
+    }
+
+    /**
+     * Verifies payment approval directly with Mercado Pago, creates the approved Pago row for the newly
+     * created web order, and notifies orders-service to move it directly to RECIBIDO (kitchen queue).
+     */
+    @Transactional
+    public PagoResponse confirmarPagoWeb(ConfirmarPagoWebRequest request, Long clienteId, String bearerToken) {
+        String paymentId = request.paymentId().trim();
+        if (!paymentId.matches("\\d+")) {
+            throw new IllegalArgumentException("paymentId inválido: " + request.paymentId());
+        }
+
+        var verificado = consultaPagoMercadoPago.consultar(Long.parseLong(paymentId)).orElse(null);
+        if (verificado == null
+                || !verificado.aprobado()
+                || !request.referenciaExterna().trim().equals(verificado.referenciaExterna())) {
+            throw new IllegalStateException(
+                    "El pago de Mercado Pago no está aprobado o no coincide con la referencia");
+        }
+
+        OrdenesClient.OrdenInfo orden = obtenerOrden(request.ordenId());
+        if (verificado.monto() == null || orden.total() == null
+                || verificado.monto().compareTo(orden.total()) != 0) {
+            throw new IllegalArgumentException(
+                    "El monto pagado en Mercado Pago no coincide con el total del pedido");
+        }
+
+        var existente = pagoRepository.findByOrdenId(request.ordenId()).orElse(null);
+        if (existente != null && existente.getEstado() == EstadoPago.APROBADO) {
+            if ("PENDIENTE_PAGO".equals(orden.estado())) {
+                ejecutarTrasCommit(() -> notificarOrdenAsync(request.ordenId(), bearerToken));
+            }
+            return PagoResponse.from(existente);
+        }
+
+        Pago pago = existente != null ? existente : new Pago();
+        pago.setOrdenId(request.ordenId());
+        pago.setClienteId(clienteId != null ? clienteId : CLIENTE_ANONIMO);
+        pago.setMonto(orden.total());
+        pago.setMetodoPago(MetodoPago.TARJETA);
+        pago.setEstado(EstadoPago.APROBADO);
+        pago.setReferenciaExterna("MP-" + paymentId);
+        pago.setMpPaymentId(paymentId);
+        pago.setVerificadoEn(LocalDateTime.now());
+        pago.setDetalle("Pago aprobado por Mercado Pago (checkout web verificado: MP-" + paymentId + ")");
+        pago = pagoRepository.save(pago);
+
+        final Pago pagoConfirmado = pago;
+        final boolean esSalon = "SALON".equalsIgnoreCase(orden.tipo());
+        if (!esSalon) {
+            ejecutarTrasCommit(() -> {
+                notificarOrdenAsync(pagoConfirmado.getOrdenId(), bearerToken);
+                encolarAvisoAprobacion(pagoConfirmado.getOrdenId(), pagoConfirmado.getMonto(), pagoConfirmado.getMetodoPago());
+                emitirBoletaDigital(pagoConfirmado);
+            });
+        }
+        log.info("Pago web Mercado Pago confirmado — id={} orden={} mpPaymentId={}",
+                pago.getId(), pago.getOrdenId(), paymentId);
+        return PagoResponse.from(pago);
     }
 
     /**

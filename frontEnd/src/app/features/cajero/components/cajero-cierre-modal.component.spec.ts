@@ -62,4 +62,14 @@ describe('CajeroCierreModalComponent', () => {
     confirmarBtn().click();
     expect(emitido).toHaveBeenCalledTimes(1);
   });
+
+  it('muestra campos explícitos para Yape y Mercado Pago sin etiquetas genéricas de POS', () => {
+    fixture.detectChanges();
+    const texto = fixture.nativeElement.textContent as string;
+
+    expect(texto).toContain('Ventas Yape (S/)');
+    expect(texto).toContain('Ventas Mercado Pago (S/)');
+    expect(texto).not.toContain('Tarjeta POS');
+    expect(texto).not.toContain('POS');
+  });
 });

@@ -11,6 +11,7 @@ import com.mercadopago.net.MPResourceList;
 import com.mercadopago.resources.paymentmethod.PaymentMethod;
 import com.sistema.polleria.payments.dto.IniciarPagoRequest;
 import com.sistema.polleria.payments.dto.PreferenceResponse;
+import com.sistema.polleria.payments.dto.PreferenciaWebResponse;
 import com.sistema.polleria.payments.entity.EstadoPago;
 import com.sistema.polleria.payments.entity.MetodoPago;
 import com.sistema.polleria.payments.entity.Pago;
@@ -107,12 +108,62 @@ public class MercadoPagoGateway implements PaymentGateway {
         }
         pago = pagoRepository.save(pago);
 
-        // 2. URLs de retorno para redirección del cliente
+        String descripcion = "Pedido #" + request.ordenId() + " - El San Pollo";
+        JsonNode rootNode = crearOrdenCheckoutProEnMp(
+                request.monto(),
+                descripcion,
+                String.valueOf(pago.getId()),
+                clienteId
+        );
+        String orderId = rootNode.path("id").asText();
+        String checkoutUrl = rootNode.path("checkout_url").asText();
+
+        pago.setReferenciaExterna(orderId);
+        pago.setDetalle("Mercado Pago Order generada: " + orderId);
+        pago.setCheckoutUrl(checkoutUrl);
+        pagoRepository.save(pago);
+
+        log.info("Order Mercado Pago creada con éxito. ID: {}, checkoutUrl: {}", orderId, checkoutUrl);
+
+        return new PreferenceResponse(
+                orderId,
+                checkoutUrl,
+                checkoutUrl,
+                pago.getId(),
+                request.ordenId(),
+                checkoutUrl
+        );
+    }
+
+    /**
+     * Generates a Mercado Pago Checkout Pro link for the web checkout without touching {@link PagoRepository},
+     * so failed/abandoned attempts leave zero records in orders-service or payments-service.
+     */
+    public PreferenciaWebResponse crearPreferenciaWebSinRegistro(
+            BigDecimal monto,
+            String descripcion,
+            String referenciaExterna,
+            Long clienteId) {
+        log.info("Creando preferencia web sin registro para ref={}, clienteId={}, monto={}",
+                referenciaExterna, clienteId, monto);
+        String descSegura = (descripcion != null && !descripcion.isBlank()) ? descripcion : "Pedido Web - El San Pollo";
+        JsonNode rootNode = crearOrdenCheckoutProEnMp(monto, descSegura, referenciaExterna, clienteId);
+        String orderId = rootNode.path("id").asText();
+        String checkoutUrl = rootNode.path("checkout_url").asText();
+        log.info("Preferencia web Mercado Pago creada sin registro. ID: {}, ref: {}", orderId, referenciaExterna);
+        return new PreferenciaWebResponse(orderId, checkoutUrl, referenciaExterna);
+    }
+
+    private JsonNode crearOrdenCheckoutProEnMp(
+            BigDecimal monto,
+            String descripcion,
+            String externalReference,
+            Long clienteId) {
         String safeSuccessUrl = (successUrl != null && !successUrl.isBlank()) ? successUrl : "http://localhost:4200/checkout/success";
         String safeFailureUrl = (failureUrl != null && !failureUrl.isBlank()) ? failureUrl : "http://localhost:4200/checkout/failure";
         String safePendingUrl = (pendingUrl != null && !pendingUrl.isBlank()) ? pendingUrl : "http://localhost:4200/checkout/pending";
 
-        String formattedAmount = String.format(java.util.Locale.US, "%.2f", request.monto());
+        String formattedAmount = String.format(java.util.Locale.US, "%.2f", monto);
         String token = (accessToken != null && !accessToken.isBlank())
                 ? accessToken
                 : MercadoPagoConfig.getAccessToken();
@@ -121,9 +172,8 @@ public class MercadoPagoGateway implements PaymentGateway {
             throw new IllegalStateException("Mercado Pago Access Token no configurado en el servidor");
         }
 
-        // 3. Construir el payload JSON para https://api.mercadopago.com/v1/orders
         Map<String, Object> itemMap = Map.of(
-                "title", "Pedido #" + request.ordenId() + " - El San Pollo",
+                "title", descripcion,
                 "quantity", 1,
                 "unit_price", formattedAmount
         );
@@ -139,8 +189,8 @@ public class MercadoPagoGateway implements PaymentGateway {
         orderPayload.put("type", "online");
         orderPayload.put("processing_mode", "manual");
         orderPayload.put("total_amount", formattedAmount);
-        orderPayload.put("description", "Pedido #" + request.ordenId() + " - El San Pollo");
-        orderPayload.put("external_reference", String.valueOf(pago.getId()));
+        orderPayload.put("description", descripcion);
+        orderPayload.put("external_reference", externalReference);
         orderPayload.put("expiration_time", "PT13M");
         orderPayload.put("payer", Map.of("email", "cliente" + (clienteId != null ? clienteId : "anonimo") + "@polleria.pe"));
         orderPayload.put("items", List.of(itemMap));
@@ -170,26 +220,7 @@ public class MercadoPagoGateway implements PaymentGateway {
                 throw new RuntimeException("Error en pasarela Mercado Pago (Orders API): " + response.body());
             }
 
-            JsonNode rootNode = objectMapper.readTree(response.body());
-            String orderId = rootNode.path("id").asText();
-            String checkoutUrl = rootNode.path("checkout_url").asText();
-
-            pago.setReferenciaExterna(orderId);
-            pago.setDetalle("Mercado Pago Order generada: " + orderId);
-            pago.setCheckoutUrl(checkoutUrl);
-            pagoRepository.save(pago);
-
-            log.info("Order Mercado Pago creada con éxito. ID: {}, checkoutUrl: {}", orderId, checkoutUrl);
-
-            return new PreferenceResponse(
-                    orderId,
-                    checkoutUrl,
-                    checkoutUrl,
-                    pago.getId(),
-                    request.ordenId(),
-                    checkoutUrl
-            );
-
+            return objectMapper.readTree(response.body());
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Llamada a Mercado Pago interrumpida", ie);

@@ -22,6 +22,7 @@ export interface CobroDelDia {
 /** Datos que muestra el modal del ticket / comprobante. */
 export interface TicketVista {
   ordenId?: number | string;
+  codigoOrden?: string;
   fechaHora?: string;
   cajero?: string;
   cliente?: string;

@@ -98,4 +98,20 @@ describe('CajeroHistorialTabComponent', () => {
     expect(text).toContain('Anulado');
     expect(text).not.toContain('Enviar a SUNAT');
   });
+
+  it('muestra explícitamente Mercado Pago, Yape y Efectivo sin etiquetas genéricas de POS', () => {
+    fixture.componentRef.setInput('cobros', [
+      cobro({ id: 1, metodo: 'TARJETA' }),
+      cobro({ id: 2, metodo: 'YAPE' }),
+      cobro({ id: 3, metodo: 'EFECTIVO' })
+    ]);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Mercado Pago');
+    expect(text).toContain('Yape');
+    expect(text).toContain('Efectivo');
+    expect(text).not.toContain('Tarjeta POS');
+    expect(text).not.toContain('POS');
+  });
 });

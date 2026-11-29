@@ -223,18 +223,32 @@ import { agruparItemsPorRonda, esMesaParaCobrar, etiquetaEstadoComanda, horaDe, 
                   <div class="pt-2 border-t border-white/10 space-y-2">
                     @if (mesa().estado === 'POR_COBRAR') {
                       <div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs text-center font-bold">
-                        💳 Cuenta enviada a Caja · Cobro en POS
+                        💳 Cuenta enviada a Caja
                         <p class="text-[11px] font-normal text-amber-300/80 mt-0.5">El cobro formal y cierre de comanda se realiza exclusivamente en Caja.</p>
                       </div>
-                    } @else if (comandaMesa()) {
+                    } @else if (puedeSolicitarCuenta()) {
                       <button 
                         type="button"
-                        [disabled]="!puedeSolicitarCuenta() || solicitandoCuenta()"
+                        [disabled]="solicitandoCuenta()"
                         (click)="cobrar.emit()"
                         class="w-full py-3 rounded-xl bg-polleria-gold hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-xs uppercase tracking-wider transition cursor-pointer shadow-md flex items-center justify-center gap-2"
                       >
-                        <span class="flex items-center justify-center gap-1.5"><svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>{{ solicitandoCuenta() ? 'Enviando cuenta...' : 'Solicitar Cobro en Caja (POS)' }}</span>
+                        <span class="flex items-center justify-center gap-1.5"><svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>{{ solicitandoCuenta() ? 'Enviando cuenta...' : 'Solicitar Cobro en Caja' }}</span>
                       </button>
+                    } @else if (comandaMesa()) {
+                      @let comanda = comandaMesa()!;
+                      <div data-testid="mozo-estado-pendiente" class="p-3 rounded-xl bg-white/5 border border-white/10 text-slate-200 text-xs text-center space-y-1">
+                        @if (comanda.estado === 'LISTO_COCINA' && !comanda.servidoEn) {
+                          <p class="font-bold text-amber-300">Pedido listo · pendiente de servir en mesa</p>
+                          <p class="text-[11px] text-slate-400">Marca el pedido como servido en mesa para habilitar el cobro en Caja.</p>
+                        } @else if (comanda.estado === 'EN_PREPARACION') {
+                          <p class="font-bold text-sky-300">Pedido en preparación en cocina</p>
+                          <p class="text-[11px] text-slate-400">Todavía se está preparando. Podrás servirlo en mesa y solicitar el cobro cuando cocina lo marque listo.</p>
+                        } @else {
+                          <p class="font-bold text-amber-300">Pedido en cola de cocina</p>
+                          <p class="text-[11px] text-slate-400">Aún no ha sido preparado ni entregado en mesa. Podrás solicitar el cobro cuando esté servido.</p>
+                        }
+                      </div>
                     } @else {
                       <button 
                         type="button"

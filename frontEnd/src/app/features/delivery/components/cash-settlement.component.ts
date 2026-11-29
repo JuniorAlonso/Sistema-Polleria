@@ -16,7 +16,7 @@ import { BackendEfectivoPendienteLiquidacion } from '../../../core/models/api-co
                 <p class="font-display text-3xl font-black text-polleria-gold mt-1">{{ totalEfectivo() | currencyPEN }}</p>
               </div>
               <div class="p-4 rounded-2xl bg-[#14161a] border border-white/10 shadow">
-                <span class="text-xs text-slate-400 font-medium">Digital (Tarjeta / Yape)</span>
+                <span class="text-xs text-slate-400 font-medium">Digital (Mercado Pago / Yape)</span>
                 <p class="font-display text-3xl font-black text-purple-400 mt-1">{{ totalDigital() | currencyPEN }}</p>
               </div>
               <div class="p-4 rounded-2xl bg-[#14161a] border border-white/10 shadow">

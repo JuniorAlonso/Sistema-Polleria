@@ -2,15 +2,21 @@ package com.sistema.polleria.payments.service;
 
 import com.sistema.polleria.payments.dto.CobroEfectivoRequest;
 import com.sistema.polleria.payments.dto.ConfirmarPagoRequest;
+import com.sistema.polleria.payments.dto.ConfirmarPagoWebRequest;
 import com.sistema.polleria.payments.dto.IniciarPagoRequest;
 import com.sistema.polleria.payments.dto.PagoResponse;
 import com.sistema.polleria.payments.dto.PreferenceResponse;
+import com.sistema.polleria.payments.dto.PreferenciaWebRequest;
+import com.sistema.polleria.payments.dto.PreferenciaWebResponse;
 import com.sistema.polleria.payments.dto.RegistrarComprobanteRequest;
+import com.sistema.polleria.payments.dto.VerificacionPagoWebResponse;
 import com.sistema.polleria.payments.dto.VerificarPagoRequest;
 import com.sistema.polleria.payments.dto.YapeOtpPagoRequest;
 import com.sistema.polleria.payments.entity.EstadoPago;
 import com.sistema.polleria.payments.entity.MetodoPago;
 import com.sistema.polleria.payments.entity.Pago;
+import com.sistema.polleria.payments.gateway.ConsultaPagoMercadoPago;
+import com.sistema.polleria.payments.gateway.ConsultaPagoMercadoPago.PagoMercadoPago;
 import com.sistema.polleria.payments.gateway.GatewayResult;
 import com.sistema.polleria.payments.gateway.MercadoPagoGateway;
 import com.sistema.polleria.payments.gateway.PaymentGateway;
@@ -56,6 +62,9 @@ class PagoServiceTest {
 
     @Mock
     private AlmacenComprobantes almacenComprobantes;
+
+    @Mock
+    private ConsultaPagoMercadoPago consultaPagoMercadoPago;
 
     @Mock
     private FinanceComprobanteClient financeComprobanteClient;
@@ -955,5 +964,111 @@ class PagoServiceTest {
         verify(whatsappNotificationClient, times(1))
                 .notificarPagoConfirmado(704L, new BigDecimal("55.00"), MetodoPago.YAPE_PLIN);
         verify(financeComprobanteClient, times(1)).emitirBoletaDigitalAsync(pago);
+    }
+
+    @Test
+    @DisplayName("crearPreferenciaWeb no persiste ningún Pago en la base de datos")
+    void crearPreferenciaWeb_noPersistePagoEnBd() {
+        PreferenciaWebRequest req = new PreferenciaWebRequest(
+                new BigDecimal("49.90"), "Pedido Web - El San Pollo", "WEB-abc-123");
+        PreferenciaWebResponse expected = new PreferenciaWebResponse(
+                "ORD-99", "https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORD-99", "WEB-abc-123");
+
+        when(mercadoPagoGateway.crearPreferenciaWebSinRegistro(
+                new BigDecimal("49.90"), "Pedido Web - El San Pollo", "WEB-abc-123", 10L))
+                .thenReturn(expected);
+
+        PreferenciaWebResponse res = pagoService.crearPreferenciaWeb(req, 10L);
+
+        assertThat(res.checkoutUrl()).isEqualTo(expected.checkoutUrl());
+        assertThat(res.referenciaExterna()).isEqualTo("WEB-abc-123");
+        verify(pagoRepository, never()).save(any(Pago.class));
+        verify(pagoRepository, never()).saveAndFlush(any(Pago.class));
+    }
+
+    @Test
+    @DisplayName("verificarPagoWeb devuelve aprobado=true solo cuando MP aprueba y coinciden referencia y monto")
+    void verificarPagoWeb_validaEstadoReferenciaYMonto() {
+        when(consultaPagoMercadoPago.consultar(123456789L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "WEB-ref-1", new BigDecimal("55.00"))));
+
+        VerificacionPagoWebResponse ok = pagoService.verificarPagoWeb(
+                "123456789", "WEB-ref-1", new BigDecimal("55.00"));
+        assertThat(ok.aprobado()).isTrue();
+        assertThat(ok.estado()).isEqualTo("approved");
+
+        VerificacionPagoWebResponse mismatchMonto = pagoService.verificarPagoWeb(
+                "123456789", "WEB-ref-1", new BigDecimal("99.00"));
+        assertThat(mismatchMonto.aprobado()).isFalse();
+
+        when(consultaPagoMercadoPago.consultar(999L)).thenReturn(Optional.of(
+                new PagoMercadoPago("rejected", "WEB-ref-1", new BigDecimal("55.00"))));
+        VerificacionPagoWebResponse rechazado = pagoService.verificarPagoWeb(
+                "999", "WEB-ref-1", new BigDecimal("55.00"));
+        assertThat(rechazado.aprobado()).isFalse();
+        assertThat(rechazado.estado()).isEqualTo("rejected");
+    }
+
+    @Test
+    @DisplayName("confirmarPagoWeb registra Pago APROBADO y notifica a orders-service cuando MP aprueba")
+    void confirmarPagoWeb_aprobado_registraPagoYNotificaCocina() {
+        when(consultaPagoMercadoPago.consultar(777888L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "WEB-ok-1", new BigDecimal("38.50"))));
+        when(ordenesClient.obtener(880L)).thenReturn(orden(880L, "DELIVERY", "PENDIENTE_PAGO", "38.50"));
+        when(pagoRepository.findByOrdenId(880L)).thenReturn(Optional.empty());
+        when(pagoRepository.save(any(Pago.class))).thenAnswer(inv -> {
+            Pago p = inv.getArgument(0);
+            p.setId(501L);
+            return p;
+        });
+
+        PagoResponse res = pagoService.confirmarPagoWeb(
+                new ConfirmarPagoWebRequest(880L, "777888", "WEB-ok-1"), 10L, "Bearer tok");
+
+        assertThat(res.estado()).isEqualTo(EstadoPago.APROBADO);
+        assertThat(res.referenciaExterna()).isEqualTo("MP-777888");
+        verify(pagoRepository, times(1)).save(any(Pago.class));
+        verify(notificadorOrden, times(1)).notificarPagoAprobado(eq(880L), eq("Bearer tok"));
+        verify(whatsappNotificationClient, times(1))
+                .notificarPagoConfirmado(880L, new BigDecimal("38.50"), MetodoPago.TARJETA);
+        verify(financeComprobanteClient, times(1)).emitirBoletaDigitalAsync(any(Pago.class));
+    }
+
+    @Test
+    @DisplayName("confirmarPagoWeb falla y nunca guarda Pago si MP no aprobó el cobro")
+    void confirmarPagoWeb_noAprobado_fallaYNoGuardaPago() {
+        when(consultaPagoMercadoPago.consultar(555L)).thenReturn(Optional.of(
+                new PagoMercadoPago("rejected", "WEB-fail-1", new BigDecimal("38.50"))));
+
+        assertThatThrownBy(() -> pagoService.confirmarPagoWeb(
+                new ConfirmarPagoWebRequest(880L, "555", "WEB-fail-1"), 10L, ""))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no está aprobado");
+
+        verify(pagoRepository, never()).save(any(Pago.class));
+        verify(notificadorOrden, never()).notificarPagoAprobado(any(), any());
+    }
+
+    @Test
+    @DisplayName("confirmarPagoWeb para orden SALON guarda APROBADO sin revertir a RECIBIDO ni emitir boleta doble")
+    void confirmarPagoWeb_salon_noNotificaCocinaNiEmiteBoletaDoble() {
+        when(consultaPagoMercadoPago.consultar(888999L)).thenReturn(Optional.of(
+                new PagoMercadoPago("approved", "SALON-101-1", new BigDecimal("45.00"))));
+        when(ordenesClient.obtener(101L)).thenReturn(orden(101L, "SALON", "LISTO", "45.00"));
+        when(pagoRepository.findByOrdenId(101L)).thenReturn(Optional.empty());
+        when(pagoRepository.save(any(Pago.class))).thenAnswer(inv -> {
+            Pago p = inv.getArgument(0);
+            p.setId(502L);
+            return p;
+        });
+
+        PagoResponse res = pagoService.confirmarPagoWeb(
+                new ConfirmarPagoWebRequest(101L, "888999", "SALON-101-1"), 15L, "Bearer cajero");
+
+        assertThat(res.estado()).isEqualTo(EstadoPago.APROBADO);
+        verify(pagoRepository, times(1)).save(any(Pago.class));
+        verify(notificadorOrden, never()).notificarPagoAprobado(any(), any());
+        verify(whatsappNotificationClient, never()).notificarPagoConfirmado(any(), any(), any());
+        verify(financeComprobanteClient, never()).emitirBoletaDigitalAsync(any(Pago.class));
     }
 }

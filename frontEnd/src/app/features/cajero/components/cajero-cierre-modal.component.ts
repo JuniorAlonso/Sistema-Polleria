@@ -40,11 +40,13 @@ import { FormsModule } from '@angular/forms';
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Ventas Tarjeta POS (S/)
+                    Ventas Yape (S/)
                   </label>
                   <input
+                    data-testid="cierre-yape"
                     type="number"
-                    [(ngModel)]="pos"
+                    min="0"
+                    [(ngModel)]="yape"
                     placeholder="0.00"
                     class="w-full px-3 py-2 bg-black/50 border border-white/10 rounded-xl text-xs text-white"
                   />
@@ -54,8 +56,10 @@ import { FormsModule } from '@angular/forms';
                     Ventas Mercado Pago (S/)
                   </label>
                   <input
+                    data-testid="cierre-mercadopago"
                     type="number"
-                    [(ngModel)]="digitales"
+                    min="0"
+                    [(ngModel)]="mercadoPago"
                     placeholder="0.00"
                     class="w-full px-3 py-2 bg-black/50 border border-white/10 rounded-xl text-xs text-white"
                   />
@@ -122,8 +126,8 @@ export class CajeroCierreModalComponent {
 
   /** Counted cash; null until the cashier types it (blind count). */
   readonly efectivo = model<number | null>(null);
-  readonly pos = model<number>(0);
-  readonly digitales = model<number>(0);
+  readonly yape = model<number>(0);
+  readonly mercadoPago = model<number>(0);
   readonly observaciones = model<string>('');
 
   readonly cancelar = output<void>();

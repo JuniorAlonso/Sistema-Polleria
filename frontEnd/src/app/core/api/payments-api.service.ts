@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BackendMetodoPago, BackendPagoResponse } from '../models/api-contracts.model';
-import { MercadoPagoPaymentMethod, MercadoPagoPreferenceResponse, PagoOrdenAdmin } from '../models/payment.model';
+import {
+  MercadoPagoPaymentMethod,
+  MercadoPagoPreferenceResponse,
+  MercadoPagoWebPreferenceResponse,
+  PagoOrdenAdmin,
+  VerificacionPagoWebResponse
+} from '../models/payment.model';
 import { environment } from '../../../environments/environment';
 
 /** Capa HTTP pura de payments-service (:8083). Sin estado, sin mapeo a modelos de UI. */
@@ -62,6 +68,33 @@ export class PaymentsApiService {
 
   crearPreferenciaMercadoPago(body: unknown): Observable<MercadoPagoPreferenceResponse> {
     return this.http.post<MercadoPagoPreferenceResponse>(`${this.API_URL}/pagos/mercadopago/preferencia`, body);
+  }
+
+  crearPreferenciaMercadoPagoWeb(body: {
+    monto: number;
+    descripcion?: string;
+    referenciaExterna?: string;
+  }): Observable<MercadoPagoWebPreferenceResponse> {
+    return this.http.post<MercadoPagoWebPreferenceResponse>(
+      `${this.API_URL}/pagos/mercadopago/preferencia-web`,
+      body
+    );
+  }
+
+  verificarPagoWeb(params: {
+    payment_id: string;
+    external_reference: string;
+    monto?: string;
+  }): Observable<VerificacionPagoWebResponse> {
+    return this.http.get<VerificacionPagoWebResponse>(`${this.API_URL}/pagos/mercadopago/verificar-web`, { params });
+  }
+
+  confirmarPagoWeb(body: {
+    ordenId: number;
+    paymentId: string;
+    referenciaExterna: string;
+  }): Observable<BackendPagoResponse> {
+    return this.http.post<BackendPagoResponse>(`${this.API_URL}/pagos/mercadopago/confirmar-web`, body);
   }
 
   listarMediosDePagoMercadoPago(): Observable<MercadoPagoPaymentMethod[]> {

@@ -24,7 +24,13 @@ describe('CobroSalonFacade (plan 03, 4.1 y D3.17)', () => {
   const pago = (estado: string) => ({ id: '9', estado } as PaymentTransaction);
 
   beforeEach(() => {
-    pagos = jasmine.createSpyObj('PaymentService', ['obtenerPorOrden', 'iniciarPago', 'confirmarPago', 'crearPreferenciaMercadoPago']);
+    pagos = jasmine.createSpyObj('PaymentService', [
+      'obtenerPorOrden',
+      'iniciarPago',
+      'confirmarPago',
+      'crearPreferenciaMercadoPago',
+      'crearPreferenciaMercadoPagoWeb'
+    ]);
     finanzas = jasmine.createSpyObj('FinanceService', ['registrarVentaEnCaja']);
     finanzasApi = jasmine.createSpyObj('FinanceApiService', ['obtenerCajaActual']);
     ordenes = jasmine.createSpyObj('OrdersService', ['completarOrdenSalon', 'obtenerOrden']);
@@ -79,26 +85,27 @@ describe('CobroSalonFacade (plan 03, 4.1 y D3.17)', () => {
     expect(finanzasApi.obtenerCajaActual).not.toHaveBeenCalled();
   });
 
-  it('iniciarMercadoPago genera preferencia con checkoutUrl cuando el pago no está aprobado', () => {
+  it('iniciarMercadoPago genera preferencia web sin registrar pago en BD cuando el pago no está aprobado', () => {
     pagos.obtenerPorOrden.and.returnValue(of(null));
-    pagos.crearPreferenciaMercadoPago.and.returnValue(of({
+    pagos.crearPreferenciaMercadoPagoWeb.and.returnValue(of({
       preferenceId: 'pref-1',
-      initPoint: 'https://www.mercadopago.com.pe/checkout/v1/redirect?pref_id=pref-1',
-      sandboxInitPoint: 'https://sandbox.mercadopago.com.pe/checkout/v1/redirect?pref_id=pref-1',
       checkoutUrl: 'https://www.mercadopago.com.pe/checkout/v1/redirect?pref_id=pref-1',
-      pagoId: 77,
-      ordenId: 101,
-      estado: 'PENDIENTE'
+      referenciaExterna: 'SALON-101-123'
     }));
 
-    let res: { yaAprobado: boolean; checkoutUrl: string | null; pagoId?: number } | undefined;
+    let res: { yaAprobado: boolean; checkoutUrl: string | null; pagoId?: number; referenciaExterna?: string } | undefined;
     facade.iniciarMercadoPago(orden).subscribe(r => (res = r));
 
-    expect(pagos.crearPreferenciaMercadoPago).toHaveBeenCalledWith('101', 45);
+    expect(pagos.crearPreferenciaMercadoPagoWeb).toHaveBeenCalledWith(
+      45,
+      'Comanda #101 - El San Pollo',
+      jasmine.stringMatching(/^SALON-101-/)
+    );
+    expect(pagos.crearPreferenciaMercadoPago).not.toHaveBeenCalled();
     expect(res).toEqual({
       yaAprobado: false,
       checkoutUrl: 'https://www.mercadopago.com.pe/checkout/v1/redirect?pref_id=pref-1',
-      pagoId: 77
+      referenciaExterna: 'SALON-101-123'
     });
   });
 

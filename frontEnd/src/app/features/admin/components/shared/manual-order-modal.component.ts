@@ -54,9 +54,9 @@ import { getCodeNum } from '../../shared/admin-format.util';
                     [(ngModel)]="draft.metodoPago"
                     class="w-full p-2.5 rounded-xl bg-black/50 border border-white/10 text-white focus:outline-none focus:ring-1 focus:ring-polleria-gold"
                   >
-                    <option value="EFECTIVO">Efectivo</option>
-                    <option value="YAPE">Yape / Plin</option>
-                    <option value="TARJETA">Tarjeta</option>
+                    <option value="EFECTIVO_CONTRAENTREGA">Efectivo / ContraPago</option>
+                    <option value="YAPE">Yape (WhatsApp)</option>
+                    <option value="TARJETA">Mercado Pago</option>
                   </select>
                 </div>
               </div>

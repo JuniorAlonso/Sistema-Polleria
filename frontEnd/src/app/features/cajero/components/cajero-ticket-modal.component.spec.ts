@@ -162,4 +162,14 @@ describe('CajeroTicketModalComponent (S8: real receipt values)', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Reintentar envío SUNAT');
   });
+
+  it('muestra el código POL-<id> como Ticket de Recojo únicamente para pedidos RECOJO / RECOJO_EN_TIENDA', () => {
+    render(ticket({ tipo: 'SALON' }));
+    expect(fixture.nativeElement.querySelector('[data-testid="ticket-codigo-recojo"]')).toBeNull();
+
+    render(ticket({ tipo: 'RECOJO_EN_TIENDA', ordenId: 77, codigoOrden: 'POL-77' }));
+    const box = fixture.nativeElement.querySelector('[data-testid="ticket-codigo-recojo"]') as HTMLElement | null;
+    expect(box?.textContent).toContain('Ticket de Recojo');
+    expect(box?.textContent).toContain('POL-77');
+  });
 });

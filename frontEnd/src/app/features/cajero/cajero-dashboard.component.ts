@@ -30,7 +30,7 @@ import { CajeroLiquidacionesTabComponent } from './components/cajero-liquidacion
 import { CajeroDevolucionesTabComponent } from './components/cajero-devoluciones-tab.component';
 import { CajeroCobroModalComponent } from './components/cajero-cobro-modal.component';
 import { CajeroMostradorModalComponent } from './components/cajero-mostrador-modal.component';
-import { CajeroTicketModalComponent } from './components/cajero-ticket-modal.component';
+import { CajeroTicketModalComponent, TicketComprobanteVista } from './components/cajero-ticket-modal.component';
 import { CajeroMovimientoModalComponent } from './components/cajero-movimiento-modal.component';
 import { CajeroCierreModalComponent } from './components/cajero-cierre-modal.component';
 import { CajeroNuevaLiquidacionModalComponent } from './components/cajero-nueva-liquidacion-modal.component';
@@ -273,8 +273,8 @@ export type { CajeroTab, MetodoCobro };
       @if (mostrarModalCierre()) {
         <app-cajero-cierre-modal
           [(efectivo)]="efectivoCierreInput"
-          [(pos)]="posCierreInput"
-          [(digitales)]="digitalesCierreInput"
+          [(yape)]="yapeCierreInput"
+          [(mercadoPago)]="mercadoPagoCierreInput"
           [(observaciones)]="observacionesCierreInput"
           [error]="errorCierre()"
           [motivoObligatorio]="motivoCierreObligatorio()"
@@ -339,8 +339,9 @@ export type { CajeroTab, MetodoCobro };
       @if (mostrarModalMostrador()) {
         <app-cajero-mostrador-modal
           [cajaAbierta]="cajaAbierta()"
+          [cajeroNombre]="auth.currentUser()?.nombre || 'Cajero de Turno'"
           (cerrar)="mostrarModalMostrador.set(false)"
-          (confirmado)="mostrarModalMostrador.set(false); refrescarTodo()"
+          (confirmado)="onMostradorConfirmado($event)"
         />
       }
 
@@ -416,8 +417,8 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
   readonly mostrarModalCierre = signal<boolean>(false);
   /** Counted cash, typed blind by the cashier (never pre-filled with the expected amount). */
   efectivoCierreInput: number | null = null;
-  posCierreInput = 0;
-  digitalesCierreInput = 0;
+  yapeCierreInput = 0;
+  mercadoPagoCierreInput = 0;
   observacionesCierreInput = '';
   /** Backend message of the last rejected close (e.g. 400 for an unexplained difference). */
   readonly errorCierre = signal<string | null>(null);
@@ -692,15 +693,17 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
           }
           if (res.checkoutUrl && isPlatformBrowser(this.platformId)) {
             try {
-              localStorage.setItem('sanpollo_cajero_cobro', JSON.stringify({ ordenId: orden.id, datosFiscales }));
-              localStorage.setItem('sanpollo_last_order', JSON.stringify({
+              localStorage.setItem('sanpollo_mp_pending_draft', JSON.stringify({
+                origen: 'CAJERO_SALON',
                 ordenId: orden.id,
-                pagoId: res.pagoId,
-                code: codigo,
-                codigo,
-                total: orden.total,
-                estado: orden.estado
+                codigoOrden: codigo,
+                datosFiscales,
+                referenciaExterna: res.referenciaExterna,
+                total: orden.total
               }));
+              localStorage.removeItem('sanpollo_cajero_cobro');
+              localStorage.removeItem('sanpollo_last_order');
+              localStorage.removeItem('sanpollo_current_order');
             } catch {
               // Storage unavailable; webhook/return still verifies payment on backend.
             }
@@ -781,27 +784,31 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
 
   private completarRetornoMercadoPagoSiAplica(): void {
     const mpOrdenId = this.route.snapshot?.queryParamMap?.get('mpOrdenId');
-    let savedRaw: string | null = null;
-    try {
-      savedRaw = window.localStorage?.getItem('sanpollo_cajero_cobro') ?? null;
-    } catch {
+    if (!mpOrdenId) {
+      try {
+        window.localStorage?.removeItem('sanpollo_cajero_cobro');
+      } catch {
+        // Ignore storage cleanup error
+      }
       return;
     }
-    if (!mpOrdenId && !savedRaw) return;
 
-    let ordenId = mpOrdenId || '';
     let datosFiscales = consumidorFinal();
-    if (savedRaw) {
-      try {
+    try {
+      const savedRaw = window.localStorage?.getItem('sanpollo_cajero_cobro') ?? null;
+      if (savedRaw) {
         const parsed = JSON.parse(savedRaw);
-        if (!ordenId && parsed?.ordenId) ordenId = String(parsed.ordenId);
         if (parsed?.datosFiscales) datosFiscales = parsed.datosFiscales;
-        window.localStorage.removeItem('sanpollo_cajero_cobro');
+      }
+      window.localStorage?.removeItem('sanpollo_cajero_cobro');
+    } catch {
+      try {
+        window.localStorage?.removeItem('sanpollo_cajero_cobro');
       } catch {
-        window.localStorage.removeItem('sanpollo_cajero_cobro');
+        // Ignore storage cleanup error
       }
     }
-    if (!ordenId) return;
+    const ordenId = String(mpOrdenId);
 
     this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     this.procesandoAccion.set(true);
@@ -924,8 +931,8 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
 
   abrirModalCierre(): void {
     this.efectivoCierreInput = null;
-    this.posCierreInput = 0;
-    this.digitalesCierreInput = 0;
+    this.yapeCierreInput = 0;
+    this.mercadoPagoCierreInput = 0;
     this.observacionesCierreInput = '';
     this.errorCierre.set(null);
     this.motivoCierreObligatorio.set(false);
@@ -953,8 +960,8 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
     this.errorCierre.set(null);
     this.financeService.cerrarCaja({
       montoCierreEfectivo: efectivo,
-      montoCierrePos: this.posCierreInput,
-      ventasDigitales: this.digitalesCierreInput,
+      montoCierrePos: this.yapeCierreInput,
+      ventasDigitales: this.mercadoPagoCierreInput,
       observaciones: observaciones || undefined
     }).subscribe({
       next: (arqueoCerrado) => {
@@ -1342,6 +1349,17 @@ export class CajeroDashboardComponent implements OnInit, OnDestroy {
 
   // --- Mostrador ---
   readonly mostrarModalMostrador = signal<boolean>(false);
+
+  onMostradorConfirmado(ticket: TicketComprobanteVista | null): void {
+    this.mostrarModalMostrador.set(false);
+    if (ticket) {
+      this.ticketEmitido.set(ticket);
+      if (ticket.ordenId) {
+        this.facturacionSunat.consultarEstadoOrden(ticket.ordenId).subscribe();
+      }
+    }
+    this.refrescarTodo();
+  }
 
   // --- Incidente Operativo (Cajero) ---
   readonly mostrarModalIncidente = signal<boolean>(false);

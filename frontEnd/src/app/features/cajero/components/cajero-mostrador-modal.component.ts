@@ -9,7 +9,11 @@ import { PaymentService } from '../../../core/services/payment.service';
 import { FinanceService } from '../../../core/services/finance.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { OrdersApiService } from '../../../core/api/orders-api.service';
-import { BackendOrdenResponse } from '../../../core/models/api-contracts.model';
+import { BackendComprobanteResponse, BackendOrdenResponse } from '../../../core/models/api-contracts.model';
+import { Order } from '../../../core/models/order.model';
+import { TicketComprobanteVista } from './cajero-ticket-modal.component';
+import { CajeroDatosFiscalesComponent } from './cajero-datos-fiscales.component';
+import { DatosFiscales, consumidorFinal, motivoDatosFiscalesInvalidos } from '../models/datos-fiscales';
 import { mensajeError } from '../../../core/utils/api-error';
 
 interface ProductoSimple {
@@ -18,6 +22,7 @@ interface ProductoSimple {
   precio: number;
   disponible: boolean;
   categoria?: string;
+  stock?: number | null;
 }
 
 interface LineaMostrador {
@@ -25,98 +30,293 @@ interface LineaMostrador {
   cantidad: number;
 }
 
+interface CategoriaTab {
+  key: string;
+  label: string;
+  count: number;
+}
+
 type MetodoPagoMostrador = 'EFECTIVO' | 'MERCADO_PAGO';
 
+const CATEGORIA_ORDEN: Record<string, number> = {
+  POLLOS: 1,
+  COMBO: 2,
+  PARRILLA: 3,
+  GUARNICION: 4,
+  BEBIDA: 5,
+  PROMOCION: 6,
+  POSTRE: 7
+};
+
+const CATEGORIA_LABELS: Record<string, string> = {
+  POLLOS: 'Pollos',
+  POLLO_ENTERO: 'Pollos',
+  MEDIO_POLLO: 'Pollos',
+  CUARTO_POLLO: 'Pollos',
+  COMBO: 'Combos',
+  PARRILLA: 'Parrillas',
+  GUARNICION: 'Guarniciones',
+  BEBIDA: 'Bebidas',
+  PROMOCION: 'Promociones',
+  POSTRE: 'Postres'
+};
+
+function normalizarTexto(valor: string): string {
+  return valor
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function claveCategoria(categoria?: string): string {
+  if (!categoria) return 'OTROS';
+  const upper = categoria.toUpperCase();
+  if (upper === 'POLLO_ENTERO' || upper === 'MEDIO_POLLO' || upper === 'CUARTO_POLLO') {
+    return 'POLLOS';
+  }
+  return upper;
+}
+
+function etiquetaCategoria(categoria?: string): string {
+  if (!categoria) return 'Otros';
+  const upper = categoria.toUpperCase();
+  return CATEGORIA_LABELS[upper] || categoria;
+}
+
 /**
- * Quick counter-sale modal: creates a RECOJO order from the SALON channel in PENDIENTE_PAGO,
+ * Ergonomic counter-sale modal: creates a RECOJO order from the SALON channel in PENDIENTE_PAGO,
  * then collects payment either by confirmed cash (CONTRAENTREGA -> APROBADO + atomic receipt/cash
  * income via registrarVentaEnCaja) or by Mercado Pago Checkout Pro.
  */
 @Component({
   selector: 'app-cajero-mostrador-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, CurrencyPENPipe],
+  imports: [CommonModule, FormsModule, CurrencyPENPipe, CajeroDatosFiscalesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape()'
+  },
   template: `
-    <div class="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm overflow-y-auto py-4"
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5"
          (click)="onBackdrop($event)">
-      <div class="w-full max-w-3xl bg-[#14161a] rounded-2xl border border-white/10 shadow-2xl mx-4 my-auto"
+      <div class="w-full max-w-5xl max-h-[92vh] lg:h-[88vh] bg-[#14161a] rounded-2xl border border-white/15 shadow-2xl flex flex-col overflow-hidden"
            (click)="$event.stopPropagation()">
 
         <!-- Header -->
-        <div class="flex items-center justify-between p-5 border-b border-white/10">
-          <h2 class="text-base font-bold text-white">Venta en Mostrador</h2>
-          <button type="button" (click)="cerrar.emit()"
-            class="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer transition">✕</button>
+        <div class="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10 bg-black/30 shrink-0">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-base sm:text-lg font-bold text-white tracking-tight">Venta en Mostrador</h2>
+            @if (totalUnidades() > 0) {
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-bold font-mono">
+                {{ totalUnidades() }} {{ totalUnidades() === 1 ? 'ítem' : 'ítems' }}
+              </span>
+            }
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+              [ngClass]="cajaAbierta()
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'">
+              {{ cajaAbierta() ? 'Caja abierta' : 'Caja cerrada' }}
+            </span>
+          </div>
+          <button type="button" (click)="cerrar.emit()" [disabled]="procesando()"
+            aria-label="Cerrar venta en mostrador"
+            class="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer transition disabled:opacity-40">
+            ✕
+          </button>
         </div>
 
-        <div class="flex flex-col lg:flex-row">
+        <!-- Body -->
+        <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
 
-          <!-- Product menu -->
-          <div class="flex-1 p-5 border-b lg:border-b-0 lg:border-r border-white/10">
-            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Carta</h3>
-            @if (cargandoProductos()) {
-              <div class="py-12 text-center text-slate-500 text-sm">Cargando carta…</div>
-            } @else if (productos().length === 0) {
-              <div class="py-12 text-center text-slate-500 text-sm">No hay productos disponibles.</div>
-            } @else {
-              <div class="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-                @for (p of productos(); track p.id) {
-                  <button type="button" (click)="agregar(p)"
-                    class="relative flex items-center gap-2 p-3 rounded-xl bg-black/40 border border-white/10 hover:border-emerald-500/50 text-left transition cursor-pointer">
-                    <div class="flex-1 min-w-0">
-                      <p class="text-xs font-bold text-white truncate">{{ p.nombre }}</p>
-                      <p class="text-[11px] text-polleria-gold font-mono">S/ {{ p.precio | number:'1.2-2' }}</p>
-                    </div>
-                    @if (cantidadDe(p) > 0) {
-                      <span class="text-xs font-bold text-emerald-300 bg-emerald-500/20 rounded-full px-2 py-0.5 shrink-0">
-                        {{ cantidadDe(p) }}
-                      </span>
-                    }
+          <!-- Left: Fast Menu Catalog -->
+          <div class="flex-1 min-w-0 min-h-0 flex flex-col p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-white/10 gap-3">
+            <!-- Search + Category pills -->
+            <div class="space-y-2.5 shrink-0">
+              <div class="relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input
+                  type="text"
+                  data-testid="mostrador-buscar"
+                  [ngModel]="busqueda()"
+                  (ngModelChange)="busqueda.set($event)"
+                  placeholder="Buscar plato, combo, parrilla o bebida..."
+                  class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 transition"
+                />
+                @if (busqueda()) {
+                  <button type="button" (click)="busqueda.set('')" aria-label="Limpiar búsqueda"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white text-xs flex items-center justify-center cursor-pointer">
+                    ✕
                   </button>
                 }
               </div>
-            }
-          </div>
 
-          <!-- Cart + payment -->
-          <div class="w-full lg:w-80 p-5 flex flex-col gap-4">
-
-            <!-- Cart -->
-            <div>
-              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Pedido</h3>
-              @if (lineas().length === 0) {
-                <p class="text-slate-600 text-xs py-6 text-center">Selecciona productos de la carta</p>
-              } @else {
-                <div class="space-y-1 max-h-36 overflow-y-auto pr-1">
-                  @for (l of lineas(); track l.producto.id) {
-                    <div class="flex items-center gap-2">
-                      <span class="flex-1 text-xs text-white truncate">{{ l.producto.nombre }}</span>
-                      <div class="flex items-center gap-1">
-                        <button type="button" (click)="quitar(l.producto)"
-                          class="w-5 h-5 rounded-full bg-white/10 hover:bg-rose-500/30 text-white text-xs flex items-center justify-center cursor-pointer">−</button>
-                        <span class="text-xs font-mono text-white w-4 text-center">{{ l.cantidad }}</span>
-                        <button type="button" (click)="agregar(l.producto)"
-                          class="w-5 h-5 rounded-full bg-white/10 hover:bg-emerald-500/30 text-white text-xs flex items-center justify-center cursor-pointer">+</button>
-                      </div>
-                      <span class="text-[11px] font-mono text-polleria-gold w-14 text-right">
-                        S/ {{ l.producto.precio * l.cantidad | number:'1.2-2' }}
-                      </span>
-                    </div>
+              @if (categorias().length > 1) {
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button"
+                    (click)="categoriaActiva.set('TODOS')"
+                    [class]="categoriaActiva() === 'TODOS'
+                      ? 'px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-600 text-white shrink-0 cursor-pointer transition'
+                      : 'px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 shrink-0 cursor-pointer transition'">
+                    Todos ({{ productos().length }})
+                  </button>
+                  @for (cat of categorias(); track cat.key) {
+                    <button type="button"
+                      (click)="categoriaActiva.set(cat.key)"
+                      [class]="categoriaActiva() === cat.key
+                        ? 'px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-600 text-white shrink-0 cursor-pointer transition'
+                        : 'px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 shrink-0 cursor-pointer transition'">
+                      {{ cat.label }} ({{ cat.count }})
+                    </button>
                   }
                 </div>
               }
             </div>
 
-            <!-- Total -->
-            <div class="border-t border-white/10 pt-3 flex justify-between items-center">
-              <span class="text-sm font-bold text-slate-400">TOTAL</span>
-              <span class="text-xl font-black text-polleria-gold font-mono">{{ total() | currencyPEN }}</span>
+            <!-- Product Grid -->
+            @if (cargandoProductos()) {
+              <div class="grid grid-cols-2 xl:grid-cols-3 gap-2.5 flex-1 overflow-y-auto pr-1">
+                @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+                  <div class="h-24 rounded-xl bg-white/5 border border-white/10 animate-pulse p-3 space-y-2">
+                    <div class="h-3 w-16 rounded bg-white/10"></div>
+                    <div class="h-4 w-3/4 rounded bg-white/10"></div>
+                    <div class="h-4 w-20 rounded bg-white/10"></div>
+                  </div>
+                }
+              </div>
+            } @else if (productos().length === 0) {
+              <div class="flex-1 flex flex-col items-center justify-center text-center py-10 text-slate-500 text-sm">
+                No hay productos disponibles en este momento.
+              </div>
+            } @else if (productosFiltrados().length === 0) {
+              <div class="flex-1 flex flex-col items-center justify-center text-center py-10 space-y-3">
+                <p class="text-slate-400 text-sm">No se encontraron productos con ese filtro.</p>
+                <button type="button" (click)="limpiarFiltros()"
+                  class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold cursor-pointer transition">
+                  Limpiar filtros
+                </button>
+              </div>
+            } @else {
+              <div class="grid grid-cols-2 xl:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1 content-start">
+                @for (p of productosFiltrados(); track p.id) {
+                  @let qty = cantidadDe(p);
+                  <div
+                    role="button"
+                    tabindex="0"
+                    (click)="agregar(p)"
+                    (keydown.enter)="agregar(p)"
+                    (keydown.space)="$event.preventDefault(); agregar(p)"
+                    class="group relative flex flex-col justify-between gap-2.5 p-3.5 rounded-xl border text-left transition-all duration-150 active:scale-[0.98] cursor-pointer select-none"
+                    [ngClass]="qty > 0
+                      ? 'bg-emerald-950/35 border-emerald-500/60 shadow-lg shadow-emerald-950/40'
+                      : 'bg-black/40 border-white/10 hover:border-emerald-500/45 hover:bg-black/55'"
+                  >
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                          {{ etiquetaDe(p) }}
+                        </span>
+                        @if (p.stock !== null && p.stock !== undefined) {
+                          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-slate-400 shrink-0">
+                            Stock {{ p.stock }}
+                          </span>
+                        }
+                      </div>
+                      <p class="text-xs sm:text-[13px] font-bold text-white leading-snug line-clamp-2">
+                        {{ p.nombre }}
+                      </p>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                      <span class="text-sm font-black text-polleria-gold font-mono">
+                        {{ p.precio | currencyPEN }}
+                      </span>
+
+                      @if (qty > 0) {
+                        <div class="flex items-center gap-1" (click)="$event.stopPropagation()">
+                          <button type="button" (click)="quitar(p)" aria-label="Quitar uno"
+                            class="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-500/40 text-white text-sm font-bold flex items-center justify-center cursor-pointer transition">
+                            −
+                          </button>
+                          <span class="text-xs font-black font-mono text-emerald-300 w-5 text-center">{{ qty }}</span>
+                          <button type="button" (click)="agregar(p)" aria-label="Agregar uno"
+                            class="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center cursor-pointer transition">
+                            +
+                          </button>
+                        </div>
+                      } @else {
+                        <span class="w-7 h-7 rounded-lg bg-white/5 group-hover:bg-emerald-600/80 text-slate-300 group-hover:text-white text-sm font-bold flex items-center justify-center transition">
+                          +
+                        </span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Right: Order + Checkout Dock -->
+          <div class="w-full lg:w-[400px] shrink-0 min-h-0 flex flex-col p-4 sm:p-5 bg-black/25 gap-3">
+
+            <!-- Cart Header -->
+            <div class="flex items-center justify-between shrink-0">
+              <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                Pedido ({{ totalUnidades() }})
+              </h3>
+              @if (lineas().length > 0) {
+                <button type="button" (click)="vaciar()"
+                  class="text-[11px] font-bold text-rose-300 hover:text-rose-200 px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 cursor-pointer transition">
+                  Vaciar
+                </button>
+              }
             </div>
 
-            <!-- Payment method -->
-            <div>
-              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Método de pago</h3>
+            <!-- Scrollable Cart Items + Notes + Fiscal Data -->
+            <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              @if (lineas().length === 0) {
+                <div class="min-h-[96px] flex flex-col items-center justify-center text-center border border-dashed border-white/10 rounded-xl p-4">
+                  <p class="text-slate-400 text-xs font-medium">Toca cualquier producto de la carta para agregarlo al pedido.</p>
+                </div>
+              } @else {
+                <div class="space-y-2">
+                  @for (l of lineas(); track l.producto.id) {
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/40 border border-white/10">
+                      <div class="flex-1 min-w-0">
+                        <p class="text-xs font-bold text-white leading-snug line-clamp-2">{{ l.producto.nombre }}</p>
+                        <p class="text-[11px] font-mono text-slate-400">
+                          {{ l.producto.precio | currencyPEN }} c/u
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" (click)="quitar(l.producto)" aria-label="Disminuir cantidad"
+                          class="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-500/35 text-white text-sm font-bold flex items-center justify-center cursor-pointer transition">−</button>
+                        <span class="text-xs font-mono font-bold text-white w-5 text-center">{{ l.cantidad }}</span>
+                        <button type="button" (click)="agregar(l.producto)" aria-label="Aumentar cantidad"
+                          class="w-7 h-7 rounded-lg bg-white/10 hover:bg-emerald-500/35 text-white text-sm font-bold flex items-center justify-center cursor-pointer transition">+</button>
+                      </div>
+                      <span class="text-xs font-mono font-bold text-polleria-gold w-16 text-right shrink-0">
+                        {{ (l.producto.precio * l.cantidad) | currencyPEN }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+                
+              <!-- Receipt type: Consumidor final, Boleta con DNI, Factura (RUC) -->
+              <app-cajero-datos-fiscales [(datos)]="datosFiscales" [total]="total()" />
+            </div>
+
+            <!-- Fixed Checkout Dock -->
+            <div class="border-t border-white/10 pt-3 space-y-3 shrink-0">
+              <div class="flex justify-between items-baseline">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total a cobrar</span>
+                <span class="text-2xl font-black text-polleria-gold font-mono">{{ total() | currencyPEN }}</span>
+              </div>
+
+              <!-- Payment method -->
               <div class="grid grid-cols-2 gap-1.5">
                 <button type="button"
                   data-testid="mostrador-metodo-efectivo"
@@ -124,62 +324,85 @@ type MetodoPagoMostrador = 'EFECTIVO' | 'MERCADO_PAGO';
                   [disabled]="!cajaAbierta()"
                   [attr.title]="cajaAbierta() ? null : 'Abre la caja para cobrar en efectivo'"
                   [class]="metodo() === 'EFECTIVO'
-                    ? 'py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-                    : 'py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 cursor-pointer border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed'">
+                    ? 'py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition'
+                    : 'py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 cursor-pointer border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition'">
                   Efectivo
                 </button>
                 <button type="button"
                   data-testid="mostrador-metodo-mercadopago"
                   (click)="metodo.set('MERCADO_PAGO')"
                   [class]="metodo() === 'MERCADO_PAGO'
-                    ? 'py-2 rounded-xl text-xs font-bold bg-cyan-600 text-white cursor-pointer'
-                    : 'py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 cursor-pointer border border-white/10'">
+                    ? 'py-2 rounded-xl text-xs font-bold bg-cyan-600 text-white cursor-pointer transition'
+                    : 'py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 cursor-pointer border border-white/10 transition'">
                   Mercado Pago
                 </button>
               </div>
-            </div>
 
-            <!-- Efectivo input -->
-            @if (metodo() === 'EFECTIVO') {
-              <div>
-                <label class="text-xs text-slate-400 font-bold block mb-1">Efectivo recibido (S/)</label>
-                <input type="number" min="0" step="0.10" [(ngModel)]="efectivoRecibidoInput"
-                  class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-white font-mono text-sm focus:outline-none focus:border-emerald-400" />
-                <div class="flex gap-1.5 mt-1.5">
-                  <button type="button" (click)="efectivoExacto()"
-                    class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer transition">Exacto</button>
-                  @for (extra of [1, 5, 10, 20]; track extra) {
-                    <button type="button" (click)="sumarEfectivo(extra)"
-                      class="flex-1 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs cursor-pointer transition">+{{ extra }}</button>
+              <!-- Efectivo input -->
+              @if (metodo() === 'EFECTIVO') {
+                <div class="space-y-2 p-3 rounded-xl bg-black/40 border border-white/10">
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="text-[11px] text-slate-300 font-bold">Efectivo recibido</label>
+                    @if (total() > 0) {
+                      @if ((efectivoRecibidoInput || 0) >= total()) {
+                        <span class="text-xs font-mono font-bold text-emerald-300">
+                          Vuelto: S/ {{ vueltoCalculado() | number:'1.2-2' }}
+                        </span>
+                      } @else {
+                        <span class="text-xs font-mono font-bold text-amber-300">
+                          Falta: S/ {{ faltanteCalculado() | number:'1.2-2' }}
+                        </span>
+                      }
+                    }
+                  </div>
+                  <div class="relative">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-polleria-gold font-mono">S/</span>
+                    <input type="number" min="0" step="0.10" [(ngModel)]="efectivoRecibidoInput"
+                      class="w-full pl-8 pr-3 py-2 rounded-lg bg-black/60 border border-white/10 text-white font-mono text-base font-bold focus:outline-none focus:border-emerald-400" />
+                  </div>
+                  <div class="grid grid-cols-5 gap-1">
+                    <button type="button" (click)="efectivoExacto()"
+                      class="py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold cursor-pointer transition">
+                      Exacto
+                    </button>
+                    @for (billete of [20, 50, 100, 200]; track billete) {
+                      <button type="button" (click)="seleccionarBillete(billete)"
+                        class="py-1.5 rounded-lg bg-white/5 hover:bg-emerald-500/20 text-slate-200 text-[11px] font-mono font-bold cursor-pointer transition border border-white/5">
+                        S/{{ billete }}
+                      </button>
+                    }
+                  </div>
+                  @if (!cajaAbierta()) {
+                    <p class="text-[11px] font-bold text-amber-300">Abre la caja para cobrar en efectivo o utiliza Mercado Pago.</p>
                   }
                 </div>
-                @if ((efectivoRecibidoInput || 0) >= total() && total() > 0) {
-                  <p class="text-xs text-emerald-300 mt-1.5 font-mono">Vuelto: S/ {{ vueltoCalculado() | number:'1.2-2' }}</p>
-                }
-                @if (!cajaAbierta()) {
-                  <p class="text-xs font-bold text-amber-300 mt-1.5">Abre la caja para cobrar en efectivo o utiliza Mercado Pago.</p>
-                }
+              }
+
+              <!-- Mercado Pago helper -->
+              @if (metodo() === 'MERCADO_PAGO') {
+                <p class="text-[11px] text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-2.5 leading-snug">
+                  El cliente completará el pago en Mercado Pago Checkout Pro. Al aprobarse, el pedido pasará automáticamente a cocina.
+                </p>
+              }
+
+              <!-- Actions -->
+              <div class="flex gap-2">
+                <button type="button" (click)="cerrar.emit()" [disabled]="procesando()"
+                  class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold cursor-pointer transition border border-white/10 disabled:opacity-40">
+                  Cancelar
+                </button>
+                <button type="button" (click)="confirmar()" [disabled]="!esValido() || procesando()"
+                  class="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-lg"
+                  [ngClass]="esValido() ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50' : 'bg-white/5 text-slate-400'">
+                  @if (procesando()) {
+                    Procesando…
+                  } @else if (metodo() === 'MERCADO_PAGO') {
+                    Ir a Mercado Pago
+                  } @else {
+                    Cobrar {{ total() | currencyPEN }}
+                  }
+                </button>
               </div>
-            }
-
-            <!-- Mercado Pago helper -->
-            @if (metodo() === 'MERCADO_PAGO') {
-              <p class="text-xs text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-2.5">
-                El cliente completará el pago en Mercado Pago Checkout Pro. Al aprobarse, el pedido pasará automáticamente a cocina.
-              </p>
-            }
-
-            <!-- Actions -->
-            <div class="flex gap-2 pt-1">
-              <button type="button" (click)="cerrar.emit()"
-                class="flex-1 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 text-xs font-bold cursor-pointer transition border border-white/10">
-                Cancelar
-              </button>
-              <button type="button" (click)="confirmar()" [disabled]="!esValido() || procesando()"
-                class="flex-1 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                [ngClass]="esValido() ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-white/5 text-slate-400'">
-                {{ procesando() ? 'Procesando…' : (metodo() === 'MERCADO_PAGO' ? 'Ir a Mercado Pago' : 'Cobrar y registrar') }}
-              </button>
             </div>
 
           </div>
@@ -190,8 +413,9 @@ type MetodoPagoMostrador = 'EFECTIVO' | 'MERCADO_PAGO';
 })
 export class CajeroMostradorModalComponent implements OnInit {
   readonly cajaAbierta = input<boolean>(false);
+  readonly cajeroNombre = input<string>('Cajero de Turno');
   readonly cerrar = output<void>();
-  readonly confirmado = output<void>();
+  readonly confirmado = output<TicketComprobanteVista | null>();
 
   private readonly http = inject(HttpClient);
   private readonly ordersApi = inject(OrdersApiService);
@@ -202,14 +426,54 @@ export class CajeroMostradorModalComponent implements OnInit {
 
   readonly productos = signal<ProductoSimple[]>([]);
   readonly cargandoProductos = signal(true);
+  readonly busqueda = signal('');
+  readonly categoriaActiva = signal<string>('TODOS');
   readonly lineas = signal<LineaMostrador[]>([]);
   readonly metodo = signal<MetodoPagoMostrador>('MERCADO_PAGO');
+  readonly datosFiscales = signal<DatosFiscales>(consumidorFinal());
   efectivoRecibidoInput = 0;
+  nombreClienteInput = '';
+  observacionesInput = '';
   readonly procesando = signal(false);
 
   readonly total = computed(() =>
     this.lineas().reduce((s, l) => s + l.producto.precio * l.cantidad, 0)
   );
+
+  readonly totalUnidades = computed(() =>
+    this.lineas().reduce((s, l) => s + l.cantidad, 0)
+  );
+
+  readonly categorias = computed<CategoriaTab[]>(() => {
+    const mapa = new Map<string, CategoriaTab>();
+    for (const p of this.productos()) {
+      const key = claveCategoria(p.categoria);
+      const existente = mapa.get(key);
+      if (existente) {
+        existente.count += 1;
+      } else {
+        mapa.set(key, { key, label: etiquetaCategoria(p.categoria), count: 1 });
+      }
+    }
+    return Array.from(mapa.values()).sort(
+      (a, b) => (CATEGORIA_ORDEN[a.key] ?? 99) - (CATEGORIA_ORDEN[b.key] ?? 99)
+    );
+  });
+
+  readonly productosFiltrados = computed(() => {
+    const q = normalizarTexto(this.busqueda());
+    const cat = this.categoriaActiva();
+    return this.productos().filter(p => {
+      if (cat !== 'TODOS' && claveCategoria(p.categoria) !== cat) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        normalizarTexto(p.nombre).includes(q) ||
+        normalizarTexto(etiquetaCategoria(p.categoria)).includes(q)
+      );
+    });
+  });
 
   ngOnInit(): void {
     this.metodo.set(this.cajaAbierta() ? 'EFECTIVO' : 'MERCADO_PAGO');
@@ -220,12 +484,22 @@ export class CajeroMostradorModalComponent implements OnInit {
           nombre: String(p.nombre),
           precio: Number(p.precio),
           disponible: Boolean(p.disponible),
-          categoria: p.categoria
+          categoria: p.categoria,
+          stock: p.stock ?? null
         })));
         this.cargandoProductos.set(false);
       },
       error: () => this.cargandoProductos.set(false)
     });
+  }
+
+  etiquetaDe(p: ProductoSimple): string {
+    return etiquetaCategoria(p.categoria);
+  }
+
+  limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.categoriaActiva.set('TODOS');
   }
 
   agregar(p: ProductoSimple): void {
@@ -250,12 +524,21 @@ export class CajeroMostradorModalComponent implements OnInit {
     }
   }
 
+  vaciar(): void {
+    this.lineas.set([]);
+    this.efectivoRecibidoInput = 0;
+  }
+
   cantidadDe(p: ProductoSimple): number {
     return this.lineas().find(l => l.producto.id === p.id)?.cantidad ?? 0;
   }
 
   efectivoExacto(): void {
     this.efectivoRecibidoInput = this.total();
+  }
+
+  seleccionarBillete(monto: number): void {
+    this.efectivoRecibidoInput = monto;
   }
 
   sumarEfectivo(extra: number): void {
@@ -266,8 +549,13 @@ export class CajeroMostradorModalComponent implements OnInit {
     return Math.max(0, Math.round(((Number(this.efectivoRecibidoInput) || 0) - this.total()) * 100) / 100);
   }
 
+  faltanteCalculado(): number {
+    return Math.max(0, Math.round((this.total() - (Number(this.efectivoRecibidoInput) || 0)) * 100) / 100);
+  }
+
   esValido(): boolean {
     if (this.lineas().length === 0) return false;
+    if (motivoDatosFiscalesInvalidos(this.datosFiscales(), this.total())) return false;
     if (this.metodo() === 'EFECTIVO') {
       return this.cajaAbierta() && (Number(this.efectivoRecibidoInput) || 0) >= this.total();
     }
@@ -275,7 +563,13 @@ export class CajeroMostradorModalComponent implements OnInit {
   }
 
   onBackdrop(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
+    if (event.target === event.currentTarget && !this.procesando()) {
+      this.cerrar.emit();
+    }
+  }
+
+  onEscape(): void {
+    if (!this.procesando()) {
       this.cerrar.emit();
     }
   }
@@ -284,21 +578,38 @@ export class CajeroMostradorModalComponent implements OnInit {
     if (!this.esValido() || this.procesando()) return;
     this.procesando.set(true);
 
+    const fiscal = this.datosFiscales();
+    const esFiscalEspecifico = fiscal.tipo === 'FACTURA' || fiscal.tipoDoc === 'DNI';
+    const nombreFiscal = fiscal.nombre?.trim() || '';
+    const nombreCliente = this.nombreClienteInput.trim() || (esFiscalEspecifico && nombreFiscal ? nombreFiscal : 'Mostrador');
+    const datosComprobante: DatosFiscales = esFiscalEspecifico
+      ? {
+          tipo: fiscal.tipo,
+          tipoDoc: fiscal.tipoDoc,
+          numDoc: fiscal.numDoc?.trim(),
+          nombre: nombreFiscal || nombreCliente,
+          ...(fiscal.direccion?.trim() ? { direccion: fiscal.direccion.trim() } : {})
+        }
+      : { tipo: 'BOLETA', nombre: nombreCliente };
+
+    const observaciones = this.observacionesInput.trim();
     const body = {
       tipo: 'RECOJO',
       canalOrigen: 'SALON',
       estadoInicial: 'PENDIENTE_PAGO',
-      nombreCliente: 'Mostrador',
+      nombreCliente,
+      ...(observaciones ? { observaciones } : {}),
       items: this.lineas().map(l => ({ productoId: l.producto.id, cantidad: l.cantidad }))
     };
 
+    if (this.metodo() === 'MERCADO_PAGO') {
+      this.procesarMercadoPagoDiferido(body, datosComprobante);
+      return;
+    }
+
     this.ordersApi.crear(body).subscribe({
       next: (dto) => {
-        if (this.metodo() === 'MERCADO_PAGO') {
-          this.procesarMercadoPago(dto);
-        } else {
-          this.procesarEfectivo(dto);
-        }
+        this.procesarEfectivo(dto, nombreCliente, datosComprobante);
       },
       error: (err) => {
         this.procesando.set(false);
@@ -307,7 +618,7 @@ export class CajeroMostradorModalComponent implements OnInit {
     });
   }
 
-  private procesarEfectivo(dto: BackendOrdenResponse): void {
+  private procesarEfectivo(dto: BackendOrdenResponse, nombreCliente: string, datosComprobante: DatosFiscales): void {
     const ordenId = Number(String(dto.id).replace(/^ord-/, ''));
     const monto = Number(dto.total);
     const codigo = `POL-${ordenId}`;
@@ -331,13 +642,15 @@ export class CajeroMostradorModalComponent implements OnInit {
         }
         this.financeService.registrarVentaEnCaja(
           ordenId,
-          { tipo: 'BOLETA', nombre: 'Mostrador' },
+          datosComprobante,
           true
         ).subscribe({
-          next: () => {
+          next: (comprobante) => {
             this.procesando.set(false);
             this.notify.showSuccess('Venta en mostrador registrada', `Pedido #${codigo} enviado a cocina`);
-            this.confirmado.emit();
+            this.confirmado.emit(
+              this.construirTicket(ordenId, codigo, nombreCliente, monto, recibido, vuelto, referencia, comprobante)
+            );
           },
           error: (err) => {
             this.procesando.set(false);
@@ -345,7 +658,9 @@ export class CajeroMostradorModalComponent implements OnInit {
               'No se registró el ingreso en caja',
               `El cobro del pedido #${codigo} sí se registró. Registra el ingreso de S/ ${monto.toFixed(2)} manualmente en caja. ${mensajeError(err, '')}`.trim()
             );
-            this.confirmado.emit();
+            this.confirmado.emit(
+              this.construirTicket(ordenId, codigo, nombreCliente, monto, recibido, vuelto, referencia, null)
+            );
           }
         });
       },
@@ -359,50 +674,101 @@ export class CajeroMostradorModalComponent implements OnInit {
     });
   }
 
-  private procesarMercadoPago(dto: BackendOrdenResponse): void {
-    const ordenId = Number(String(dto.id).replace(/^ord-/, ''));
-    const monto = Number(dto.total);
-    const codigo = `POL-${ordenId}`;
+  private procesarMercadoPagoDiferido(
+    crearOrdenBody: Record<string, unknown>,
+    datosFiscales: DatosFiscales
+  ): void {
+    const monto = this.total();
+    const sufijo = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const referenciaExterna = `MOSTRADOR-${sufijo}`;
 
-    this.paymentService.crearPreferenciaMercadoPago(ordenId, monto).subscribe({
+    this.paymentService.crearPreferenciaMercadoPagoWeb(
+      monto,
+      'Venta en Mostrador - El San Pollo',
+      referenciaExterna
+    ).subscribe({
       next: (pref) => {
-        const checkoutUrl = pref.checkoutUrl || pref.sandboxInitPoint || pref.initPoint || null;
+        const checkoutUrl = pref?.checkoutUrl || null;
         if (!checkoutUrl) {
           this.procesando.set(false);
           this.notify.showError(
             'Mercado Pago no devolvió el enlace de pago',
-            `El pedido #${codigo} quedó pendiente de pago.`
+            'No se creó ningún pedido ni pago. Intenta nuevamente.'
           );
           return;
         }
         if (isPlatformBrowser(this.platformId)) {
           try {
-            // Only store sanpollo_last_order (never sanpollo_cajero_cobro, which is reserved for SALON tables).
-            window.localStorage?.setItem('sanpollo_last_order', JSON.stringify({
-              ordenId: dto.id,
-              pagoId: pref.pagoId,
-              code: codigo,
-              codigo,
-              total: monto,
-              estado: dto.estado
+            window.localStorage?.setItem('sanpollo_mp_pending_draft', JSON.stringify({
+              origen: 'CAJERO_MOSTRADOR',
+              crearOrdenBody,
+              datosFiscales,
+              referenciaExterna: pref.referenciaExterna || referenciaExterna,
+              total: monto
             }));
+            window.localStorage?.removeItem('sanpollo_last_order');
+            window.localStorage?.removeItem('sanpollo_current_order');
+            window.localStorage?.removeItem('sanpollo_cajero_cobro');
           } catch {
-            // Storage unavailable; webhook/return still verifies payment on backend.
+            // Storage unavailable
           }
         }
         this.notify.showSuccess('Redirigiendo a Mercado Pago...');
         this.procesando.set(false);
-        this.confirmado.emit();
+        this.confirmado.emit(null);
         this.navegarAUrl(checkoutUrl);
       },
       error: (err) => {
         this.procesando.set(false);
         this.notify.showError(
           'No se pudo iniciar el pago con Mercado Pago',
-          mensajeError(err, 'El pedido quedó pendiente de pago.')
+          mensajeError(err, 'No se creó ningún pedido ni pago.')
         );
       }
     });
+  }
+
+  private construirTicket(
+    ordenId: number,
+    codigo: string,
+    nombreCliente: string,
+    monto: number,
+    recibido: number,
+    vuelto: number,
+    referencia: string,
+    comprobante: BackendComprobanteResponse | null
+  ): TicketComprobanteVista {
+    const items: Order['items'] = this.lineas().map(l => ({
+      product: {
+        id: String(l.producto.id),
+        nombre: l.producto.nombre,
+        descripcion: '',
+        precio: l.producto.precio,
+        categoria: (l.producto.categoria || 'POLLOS_A_LA_BRASA') as any,
+        imagenUrl: '',
+        agotado: false
+      },
+      cantidad: l.cantidad,
+      subtotal: Math.round(l.producto.precio * l.cantidad * 100) / 100
+    }));
+
+    return {
+      ordenId,
+      codigoOrden: codigo,
+      fechaHora: new Date().toISOString(),
+      cajero: this.cajeroNombre() || 'Cajero de Turno',
+      cliente: nombreCliente,
+      tipo: 'RECOJO_EN_TIENDA',
+      metodo: 'EFECTIVO',
+      total: comprobante?.total ?? monto,
+      efectivoRecibido: recibido,
+      vuelto,
+      referencia,
+      items,
+      comprobante
+    };
   }
 
   protected navegarAUrl(url: string): void {

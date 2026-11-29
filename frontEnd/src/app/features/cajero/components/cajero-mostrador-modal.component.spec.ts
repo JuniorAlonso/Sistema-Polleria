@@ -20,7 +20,8 @@ describe('CajeroMostradorModalComponent', () => {
   let notify: NotificationService;
 
   const productosMock = [
-    { id: 1, nombre: '1 Pollo a la Brasa', precio: 40, disponible: true, categoria: 'POLLOS' }
+    { id: 1, nombre: '1 Pollo a la Brasa', precio: 40, disponible: true, categoria: 'POLLO_ENTERO' },
+    { id: 2, nombre: 'Chicha Morada 1L', precio: 14, disponible: true, categoria: 'BEBIDA' }
   ];
 
   const ordenCreadaMock = {
@@ -34,6 +35,7 @@ describe('CajeroMostradorModalComponent', () => {
   beforeEach(async () => {
     window.localStorage.removeItem('sanpollo_last_order');
     window.localStorage.removeItem('sanpollo_cajero_cobro');
+    window.localStorage.removeItem('sanpollo_mp_pending_draft');
 
     financeService = jasmine.createSpyObj<FinanceService>('FinanceService', ['registrarVentaEnCaja']);
 
@@ -58,6 +60,7 @@ describe('CajeroMostradorModalComponent', () => {
     httpMock.verify();
     window.localStorage.removeItem('sanpollo_last_order');
     window.localStorage.removeItem('sanpollo_cajero_cobro');
+    window.localStorage.removeItem('sanpollo_mp_pending_draft');
   });
 
   function crearComponente(cajaAbierta: boolean): void {
@@ -113,22 +116,25 @@ describe('CajeroMostradorModalComponent', () => {
     expect(confirmarSpy).toHaveBeenCalledWith(9, jasmine.stringMatching(/Recibido S\/ 50\.00.*Vuelto S\/ 10\.00/), 'CONTRAENTREGA');
     expect(financeService.registrarVentaEnCaja).toHaveBeenCalledWith(55, { tipo: 'BOLETA', nombre: 'Mostrador' }, true);
     expect(notify.showSuccess).toHaveBeenCalledWith('Venta en mostrador registrada', 'Pedido #POL-55 enviado a cocina');
-    expect(confirmadoSpy).toHaveBeenCalled();
+    expect(confirmadoSpy).toHaveBeenCalledWith(jasmine.objectContaining({
+      ordenId: 55,
+      codigoOrden: 'POL-55',
+      tipo: 'RECOJO_EN_TIENDA',
+      metodo: 'EFECTIVO',
+      comprobante: jasmine.objectContaining({ serieCorrelativo: 'B001-000010' })
+    }));
   });
 
-  it('con MERCADO_PAGO crea preferencia sin registrar en caja ni escribir sanpollo_cajero_cobro', () => {
+  it('con MERCADO_PAGO crea preferencia diferida sin crear orden ni pago ni registrar en caja hasta confirmar MP', () => {
     crearComponente(false);
     component.agregar(component.productos()[0]);
 
-    spyOn(ordersApi, 'crear').and.returnValue(of(ordenCreadaMock));
-    const prefSpy = spyOn(paymentService, 'crearPreferenciaMercadoPago').and.returnValue(
+    const crearSpy = spyOn(ordersApi, 'crear').and.returnValue(of(ordenCreadaMock));
+    const prefSpy = spyOn(paymentService, 'crearPreferenciaMercadoPagoWeb').and.returnValue(
       of({
         preferenceId: 'pref-1',
-        initPoint: 'https://mp.test/checkout',
-        sandboxInitPoint: 'https://mp.test/sandbox',
         checkoutUrl: 'https://mp.test/checkout',
-        pagoId: 11,
-        ordenId: 55
+        referenciaExterna: 'MOSTRADOR-ref-1'
       })
     );
     const navSpy = spyOn(component as unknown as { navegarAUrl: (url: string) => void }, 'navegarAUrl');
@@ -136,12 +142,37 @@ describe('CajeroMostradorModalComponent', () => {
 
     component.confirmar();
 
-    expect(prefSpy).toHaveBeenCalledWith(55, 40);
+    expect(crearSpy).not.toHaveBeenCalled();
+    expect(prefSpy).toHaveBeenCalledWith(40, 'Venta en Mostrador - El San Pollo', jasmine.stringMatching(/^MOSTRADOR-/));
     expect(financeService.registrarVentaEnCaja).not.toHaveBeenCalled();
     expect(window.localStorage.getItem('sanpollo_cajero_cobro')).toBeNull();
-    expect(window.localStorage.getItem('sanpollo_last_order')).toContain('"ordenId":55');
+    expect(window.localStorage.getItem('sanpollo_last_order')).toBeNull();
+
+    const draft = JSON.parse(window.localStorage.getItem('sanpollo_mp_pending_draft')!);
+    expect(draft.origen).toBe('CAJERO_MOSTRADOR');
+    expect(draft.referenciaExterna).toBe('MOSTRADOR-ref-1');
+    expect(draft.total).toBe(40);
+    expect(draft.crearOrdenBody.items).toEqual([{ productoId: 1, cantidad: 1 }]);
+
     expect(navSpy).toHaveBeenCalledWith('https://mp.test/checkout');
-    expect(confirmadoSpy).toHaveBeenCalled();
+    expect(confirmadoSpy).toHaveBeenCalledWith(null);
+  });
+
+  it('con MERCADO_PAGO si falla la preferencia no crea pedido ni guarda borrador', () => {
+    crearComponente(false);
+    component.agregar(component.productos()[0]);
+
+    const crearSpy = spyOn(ordersApi, 'crear');
+    spyOn(paymentService, 'crearPreferenciaMercadoPagoWeb').and.returnValue(
+      throwError(() => new Error('MP no disponible'))
+    );
+
+    component.confirmar();
+
+    expect(crearSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('sanpollo_mp_pending_draft')).toBeNull();
+    expect(notify.showError).toHaveBeenCalled();
+    expect(component.procesando()).toBeFalse();
   });
 
   it('si falla registrarVentaEnCaja tras confirmar pago en efectivo, avisa al cajero y emite confirmado', () => {
@@ -162,5 +193,102 @@ describe('CajeroMostradorModalComponent', () => {
 
     expect(notify.showError).toHaveBeenCalledWith('No se registró el ingreso en caja', jasmine.stringMatching(/manualmente en caja/));
     expect(confirmadoSpy).toHaveBeenCalled();
+  });
+
+  it('filtra por búsqueda y categoría y vacía el pedido con un clic', () => {
+    crearComponente(true);
+
+    expect(component.productosFiltrados().length).toBe(2);
+
+    component.categoriaActiva.set('BEBIDA');
+    expect(component.productosFiltrados().map(p => p.id)).toEqual([2]);
+
+    component.categoriaActiva.set('TODOS');
+    component.busqueda.set('chicha');
+    expect(component.productosFiltrados().map(p => p.id)).toEqual([2]);
+
+    component.agregar(component.productos()[0]);
+    expect(component.totalUnidades()).toBe(1);
+    component.vaciar();
+    expect(component.totalUnidades()).toBe(0);
+    expect(component.efectivoRecibidoInput).toBe(0);
+  });
+
+  it('atajo de billete calcula vuelto y envía cliente y notas de cocina opcionales', () => {
+    crearComponente(true);
+    component.agregar(component.productos()[0]);
+    component.seleccionarBillete(100);
+    expect(component.vueltoCalculado()).toBe(60);
+
+    component.nombreClienteInput = 'Carlos Mendoza';
+    component.observacionesInput = 'Sin ensalada';
+
+    const crearSpy = spyOn(ordersApi, 'crear').and.returnValue(of(ordenCreadaMock));
+    spyOn(paymentService, 'iniciarPago').and.returnValue(
+      of({ id: '9', orderId: '55', metodo: 'EFECTIVO_CONTRAENTREGA', monto: 40, estado: 'PENDIENTE', fechaTransaccion: '' } as PaymentTransaction)
+    );
+    spyOn(paymentService, 'confirmarPago').and.returnValue(
+      of({ id: '9', orderId: '55', metodo: 'EFECTIVO_CONTRAENTREGA', monto: 40, estado: 'APROBADO', fechaTransaccion: '' } as PaymentTransaction)
+    );
+    financeService.registrarVentaEnCaja.and.returnValue(
+      of({ serieCorrelativo: 'B001-000010', total: 40 } as BackendComprobanteResponse)
+    );
+
+    component.confirmar();
+
+    expect(crearSpy).toHaveBeenCalledWith(jasmine.objectContaining({
+      nombreCliente: 'Carlos Mendoza',
+      observaciones: 'Sin ensalada'
+    }));
+    expect(financeService.registrarVentaEnCaja).toHaveBeenCalledWith(55, { tipo: 'BOLETA', nombre: 'Carlos Mendoza' }, true);
+  });
+
+  it('soporta Boleta con DNI y Factura con RUC validando el formato antes de cobrar', () => {
+    crearComponente(true);
+    component.agregar(component.productos()[0]);
+
+    component.datosFiscales.set({ tipo: 'FACTURA', tipoDoc: 'RUC', numDoc: '123', nombre: 'ACME' });
+    expect(component.esValido()).toBeFalse();
+
+    component.datosFiscales.set({
+      tipo: 'FACTURA',
+      tipoDoc: 'RUC',
+      numDoc: '20123456789',
+      nombre: 'Empresa SAC',
+      direccion: 'Av. Lima 123'
+    });
+    expect(component.esValido()).toBeTrue();
+
+    const crearSpy = spyOn(ordersApi, 'crear').and.returnValue(of(ordenCreadaMock));
+    spyOn(paymentService, 'iniciarPago').and.returnValue(
+      of({ id: '9', orderId: '55', metodo: 'EFECTIVO_CONTRAENTREGA', monto: 40, estado: 'PENDIENTE', fechaTransaccion: '' } as PaymentTransaction)
+    );
+    spyOn(paymentService, 'confirmarPago').and.returnValue(
+      of({ id: '9', orderId: '55', metodo: 'EFECTIVO_CONTRAENTREGA', monto: 40, estado: 'APROBADO', fechaTransaccion: '' } as PaymentTransaction)
+    );
+    financeService.registrarVentaEnCaja.and.returnValue(
+      of({ serieCorrelativo: 'F001-000001', total: 40 } as BackendComprobanteResponse)
+    );
+
+    component.confirmar();
+
+    expect(crearSpy).toHaveBeenCalledWith(jasmine.objectContaining({ nombreCliente: 'Empresa SAC' }));
+    expect(financeService.registrarVentaEnCaja).toHaveBeenCalledWith(
+      55,
+      { tipo: 'FACTURA', tipoDoc: 'RUC', numDoc: '20123456789', nombre: 'Empresa SAC', direccion: 'Av. Lima 123' },
+      true
+    );
+
+    component.procesando.set(false);
+    component.datosFiscales.set({ tipo: 'BOLETA', tipoDoc: 'DNI', numDoc: '12345678', nombre: 'Ana Torres' });
+    expect(component.esValido()).toBeTrue();
+
+    component.confirmar();
+
+    expect(financeService.registrarVentaEnCaja).toHaveBeenCalledWith(
+      55,
+      { tipo: 'BOLETA', tipoDoc: 'DNI', numDoc: '12345678', nombre: 'Ana Torres' },
+      true
+    );
   });
 });

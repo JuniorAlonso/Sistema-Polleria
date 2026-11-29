@@ -78,6 +78,22 @@ export interface MercadoPagoPreferenceResponse {
   checkoutUrl?: string;
 }
 
+/** Respuesta de `POST /pagos/mercadopago/preferencia-web` (sin orden ni pago previo). */
+export interface MercadoPagoWebPreferenceResponse {
+  preferenceId: string;
+  checkoutUrl: string;
+  referenciaExterna: string;
+}
+
+/** Respuesta de `GET /pagos/mercadopago/verificar-web`. */
+export interface VerificacionPagoWebResponse {
+  aprobado: boolean;
+  estado: string;
+  paymentId: string;
+  referenciaExterna: string | null;
+  monto: number | null;
+}
+
 /** Medios de pago devueltos por `GET /pagos/mercadopago/medios-pago` */
 export interface MercadoPagoPaymentMethod {
   id: string;

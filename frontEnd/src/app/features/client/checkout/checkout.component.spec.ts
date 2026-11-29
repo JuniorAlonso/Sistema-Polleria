@@ -31,9 +31,15 @@ describe('CheckoutComponent', () => {
   const http400 = (cuerpo: unknown) => new HttpErrorResponse({ status: 400, error: cuerpo, statusText: 'Bad Request' });
 
   beforeEach(async () => {
+    localStorage.removeItem('sanpollo_mp_pending_draft');
     orders = jasmine.createSpyObj<OrdersService>('OrdersService', ['createOrder', 'registerClientOrder']);
     orders.createOrder.and.returnValue(of(creada));
-    payments = jasmine.createSpyObj<PaymentService>('PaymentService', ['pagarConYapeOtp', 'iniciarPago', 'crearPreferenciaMercadoPago']);
+    payments = jasmine.createSpyObj<PaymentService>('PaymentService', [
+      'pagarConYapeOtp',
+      'iniciarPago',
+      'crearPreferenciaMercadoPago',
+      'crearPreferenciaMercadoPagoWeb'
+    ]);
     notify = jasmine.createSpyObj<NotificationService>('NotificationService', ['showError', 'showSuccess', 'showInfo']);
     products = jasmine.createSpyObj<ProductsService>('ProductsService', ['refrescarProductos']);
     products.refrescarProductos.and.returnValue(of([]));
@@ -179,59 +185,67 @@ describe('CheckoutComponent', () => {
     });
   });
 
-  describe('Mercado Pago', () => {
-    const sinUrl = { preferenceId: 'x', initPoint: '', sandboxInitPoint: '', pagoId: 1, ordenId: 55 };
+  describe('Mercado Pago (deferred web checkout)', () => {
+    const sinUrl = { preferenceId: 'x', checkoutUrl: '', referenciaExterna: 'WEB-1' };
 
-    it('a retry after a preference failure requests the preference for the SAME order', () => {
+    afterEach(() => {
+      localStorage.removeItem('sanpollo_mp_pending_draft');
+    });
+
+    it('never creates an order when crearPreferenciaMercadoPagoWeb fails', () => {
       component.metodoPago.set('TARJETA');
-      payments.crearPreferenciaMercadoPago.and.returnValues(
-        throwError(() => http400({ detail: 'Mercado Pago no disponible' })),
-        of(sinUrl)
+      payments.crearPreferenciaMercadoPagoWeb.and.returnValue(
+        throwError(() => http400({ detail: 'Mercado Pago no disponible' }))
       );
 
       component.confirmOrder();
+
+      expect(orders.createOrder).not.toHaveBeenCalled();
+      expect(payments.crearPreferenciaMercadoPago).not.toHaveBeenCalled();
       expect(notify.showError).toHaveBeenCalledWith('No se pudo conectar con Mercado Pago', 'Mercado Pago no disponible');
-
-      component.confirmOrder();
-
-      expect(orders.createOrder).toHaveBeenCalledTimes(1);
-      expect(payments.crearPreferenciaMercadoPago).toHaveBeenCalledTimes(2);
-      expect(payments.crearPreferenciaMercadoPago.calls.mostRecent().args).toEqual([55, 20]);
-    });
-
-    it('a retry with no redirect url also reuses the SAME order', () => {
-      component.metodoPago.set('TARJETA');
-      payments.crearPreferenciaMercadoPago.and.returnValue(of(sinUrl));
-
-      component.confirmOrder();
-      component.confirmOrder();
-
-      expect(orders.createOrder).toHaveBeenCalledTimes(1);
-    });
-
-    it('S1: creates the card order waiting for payment, never RECIBIDO', () => {
-      component.metodoPago.set('TARJETA');
-      payments.crearPreferenciaMercadoPago.and.returnValue(of({
-        preferenceId: 'x', initPoint: '', sandboxInitPoint: '', pagoId: 1, ordenId: 55
-      }));
-
-      component.confirmOrder();
-
-      expect(orders.createOrder).toHaveBeenCalledTimes(1);
-      expect((orders.createOrder.calls.mostRecent().args[0] as Order).estado).toBe('PENDIENTE_PAGO');
-      expect(payments.crearPreferenciaMercadoPago).toHaveBeenCalledWith(55, 20);
-    });
-
-    it('shows an error when the preference has no redirect url', () => {
-      component.metodoPago.set('TARJETA');
-      payments.crearPreferenciaMercadoPago.and.returnValue(of({
-        preferenceId: 'x', initPoint: '', sandboxInitPoint: '', pagoId: 1, ordenId: 55
-      }));
-
-      component.confirmOrder();
-
-      expect(notify.showError).toHaveBeenCalled();
+      expect(localStorage.getItem('sanpollo_mp_pending_draft')).toBeNull();
       expect(component.isProcessing()).toBeFalse();
+    });
+
+    it('never creates an order and shows an error when the preference has no checkoutUrl', () => {
+      component.metodoPago.set('TARJETA');
+      payments.crearPreferenciaMercadoPagoWeb.and.returnValue(of(sinUrl));
+
+      component.confirmOrder();
+
+      expect(orders.createOrder).not.toHaveBeenCalled();
+      expect(notify.showError).toHaveBeenCalled();
+      expect(localStorage.getItem('sanpollo_mp_pending_draft')).toBeNull();
+      expect(component.isProcessing()).toBeFalse();
+    });
+
+    it('saves pending draft in localStorage and redirects without creating order or clearing cart', () => {
+      const navSpy = spyOn<any>(component, 'navegarAUrl');
+      component.metodoPago.set('TARJETA');
+      payments.crearPreferenciaMercadoPagoWeb.and.returnValue(of({
+        preferenceId: 'ORD-MP-1',
+        checkoutUrl: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORD-MP-1',
+        referenciaExterna: 'WEB-ref-ok'
+      }));
+
+      component.confirmOrder();
+
+      expect(orders.createOrder).not.toHaveBeenCalled();
+      expect(payments.crearPreferenciaMercadoPagoWeb).toHaveBeenCalledWith(
+        20,
+        'Pedido Web - El San Pollo',
+        jasmine.stringMatching(/^WEB-/)
+      );
+      expect(navSpy).toHaveBeenCalledWith('https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORD-MP-1');
+      expect(cart.isEmpty()).toBeFalse();
+
+      const rawDraft = localStorage.getItem('sanpollo_mp_pending_draft');
+      expect(rawDraft).not.toBeNull();
+      const draft = JSON.parse(rawDraft!);
+      expect(draft.referenciaExterna).toBe('WEB-ref-ok');
+      expect(draft.total).toBe(20);
+      expect(draft.orderData.estado).toBe('PENDIENTE_PAGO');
+      expect(draft.orderData.metodoPago).toBe('TARJETA');
     });
   });
 
@@ -283,22 +297,22 @@ describe('CheckoutComponent', () => {
     });
   });
 
-  describe('FE-06: invalidate pending orders when cart or delivery changes', () => {
-    it('creates a new order when delivery type changes before retrying card preference', () => {
+  describe('FE-06: keeps cart untouched across delivery changes without creating premature orders', () => {
+    it('requests a fresh web preference with updated delivery total without calling createOrder', () => {
       component.metodoPago.set('TARJETA');
-      payments.crearPreferenciaMercadoPago.and.returnValue(of({
-        preferenceId: 'x', initPoint: '', sandboxInitPoint: '', pagoId: 1, ordenId: 55
+      payments.crearPreferenciaMercadoPagoWeb.and.returnValue(of({
+        preferenceId: 'x', checkoutUrl: '', referenciaExterna: 'WEB-1'
       }));
 
       component.confirmOrder();
-      expect(orders.createOrder).toHaveBeenCalledTimes(1);
+      expect(orders.createOrder).not.toHaveBeenCalled();
 
       component.tipoPedido.set('DELIVERY');
       component.direccion = 'Av. San Martín 123';
-      orders.createOrder.and.returnValue(of({ id: '57', codigoSeguimiento: 'POL-57', total: 26 } as Order));
       component.confirmOrder();
 
-      expect(orders.createOrder).toHaveBeenCalledTimes(2);
+      expect(orders.createOrder).not.toHaveBeenCalled();
+      expect(payments.crearPreferenciaMercadoPagoWeb).toHaveBeenCalledTimes(2);
     });
   });
 

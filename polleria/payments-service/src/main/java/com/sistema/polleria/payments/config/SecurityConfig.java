@@ -92,8 +92,15 @@ public class SecurityConfig {
                 // Pagos del checkout web de invitados (T3): el servicio valida la orden en orders-service.
                 .requestMatchers("/pagos/webhook/**").permitAll()
                 .requestMatchers("/pagos/yape-otp").permitAll()
-                .requestMatchers(HttpMethod.POST, "/pagos/mercadopago/preferencia").permitAll()
-                .requestMatchers(HttpMethod.GET, "/pagos/medios-pago", "/pagos/mercadopago/medios-pago", "/pagos/mercadopago/retorno").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                        "/pagos/mercadopago/preferencia",
+                        "/pagos/mercadopago/preferencia-web",
+                        "/pagos/mercadopago/confirmar-web").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                        "/pagos/medios-pago",
+                        "/pagos/mercadopago/medios-pago",
+                        "/pagos/mercadopago/retorno",
+                        "/pagos/mercadopago/verificar-web").permitAll()
                 .anyRequest().authenticated()
             )
             .headers(headers -> headers

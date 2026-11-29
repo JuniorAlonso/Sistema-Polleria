@@ -2,7 +2,14 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
 import { PaymentMethod } from '../models/order.model';
-import { PaymentTransaction, PagoOrdenAdmin, MercadoPagoPaymentMethod, MercadoPagoPreferenceResponse } from '../models/payment.model';
+import {
+  PaymentTransaction,
+  PagoOrdenAdmin,
+  MercadoPagoPaymentMethod,
+  MercadoPagoPreferenceResponse,
+  MercadoPagoWebPreferenceResponse,
+  VerificacionPagoWebResponse
+} from '../models/payment.model';
 import { PaymentsApiService } from '../api/payments-api.service';
 import { BackendCobroEfectivoRequest, BackendMetodoPago } from '../models/api-contracts.model';
 import { PaymentAdapter } from '../adapters/payment.adapter';
@@ -236,6 +243,52 @@ export class PaymentService {
       monto: montoFinal,
       metodoPago: 'TARJETA'
     });
+  }
+
+  crearPreferenciaMercadoPagoWeb(
+    monto: number,
+    descripcion?: string,
+    referenciaExterna?: string
+  ): Observable<MercadoPagoWebPreferenceResponse> {
+    const montoFinal = Math.round(monto * 100) / 100;
+    return this.api.crearPreferenciaMercadoPagoWeb({
+      monto: montoFinal,
+      descripcion,
+      referenciaExterna
+    });
+  }
+
+  verificarPagoWeb(
+    paymentId: string,
+    externalReference: string,
+    monto?: number
+  ): Observable<VerificacionPagoWebResponse> {
+    const params: { payment_id: string; external_reference: string; monto?: string } = {
+      payment_id: paymentId,
+      external_reference: externalReference
+    };
+    if (monto !== undefined && monto !== null && Number.isFinite(monto) && monto > 0) {
+      params.monto = (Math.round(monto * 100) / 100).toFixed(2);
+    }
+    return this.api.verificarPagoWeb(params);
+  }
+
+  confirmarPagoWeb(
+    ordenId: number | string,
+    paymentId: string,
+    referenciaExterna: string
+  ): Observable<PaymentTransaction> {
+    const cleanOrderId = parsePositiveIntId(ordenId);
+    if (!cleanOrderId) {
+      return throwError(() => new Error(`Id de orden inválido: ${ordenId}`));
+    }
+    return this.api.confirmarPagoWeb({
+      ordenId: cleanOrderId,
+      paymentId,
+      referenciaExterna
+    }).pipe(
+      map(dto => PaymentAdapter.toPaymentTransaction(dto))
+    );
   }
 
   /**
