@@ -315,3 +315,65 @@ export interface BackendPagoResponse {
   comprobanteClave?: string;
   comprobanteUrl?: string;
 }
+
+// --- 1.7 Libro de Reclamaciones Virtual (:8085) ---
+export type TipoHojaReclamacion = 'QUEJA' | 'RECLAMO';
+export type TipoDocHoja = 'DNI' | 'CE' | 'PAS';
+export type BienTipoHoja = 'PRODUCTO' | 'SERVICIO';
+export type EstadoHojaReclamacion = 'PENDIENTE' | 'RESPONDIDO';
+
+export interface CrearHojaRequest {
+  tipo: TipoHojaReclamacion;
+  nombreCompleto: string;
+  tipoDocumento: TipoDocHoja;
+  numeroDocumento: string;
+  domicilio: string;
+  email: string;
+  telefono: string;
+  esMenorDeEdad: boolean;
+  apoderado?: string | null;
+  bienTipo: BienTipoHoja;
+  bienDescripcion: string;
+  montoReclamado?: number | null;
+  numeroPedido?: string | null;
+  detalle: string;
+  pedidoConsumidor: string;
+  declaracionAceptada: boolean;
+  website?: string;
+}
+
+export interface HojaConfirmacionResponse {
+  numero: string;
+  creadoEn: string;
+  venceEn: string;
+  email: string;
+}
+
+export interface HojaReclamacion {
+  id: number;
+  numero: string;
+  tipo: TipoHojaReclamacion;
+  nombreCompleto: string;
+  tipoDocumento: TipoDocHoja;
+  numeroDocumento: string;
+  domicilio: string;
+  email: string;
+  telefono: string;
+  apoderado?: string | null;
+  bienTipo: BienTipoHoja;
+  bienDescripcion: string;
+  montoReclamado?: number | null;
+  numeroPedido?: string | null;
+  detalle: string;
+  pedidoConsumidor: string;
+  estado: EstadoHojaReclamacion;
+  creadoEn: string;
+  venceEn: string;
+  copiaEnviadaEn?: string | null;
+  copiaIntentos: number;
+  respuesta?: string | null;
+  respondidoEn?: string | null;
+  respondidoPor?: string | null;
+  respuestaEnviadaEn?: string | null;
+  respuestaIntentos: number;
+}

@@ -186,6 +186,8 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER en .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD en .env}
       MINIO_BUCKET_FEEDBACK: ${MINIO_BUCKET_FEEDBACK:-polleria-feedback}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

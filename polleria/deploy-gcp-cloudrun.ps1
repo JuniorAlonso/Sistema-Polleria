@@ -251,6 +251,7 @@ $serviceSpecs = @(
             "MINIO_ENDPOINT" = $minioEndpoint
             "MINIO_PORT" = $minioPort
             "MINIO_USE_SSL" = $minioUseSsl
+            "MAIL_USERNAME" = $mailUser
         }
         Secrets = @(
             "DB_URL=polleria-db-url:latest",
@@ -258,6 +259,7 @@ $serviceSpecs = @(
             "DB_PASSWORD=polleria-db-password:latest",
             "JWT_SECRET=polleria-jwt-secret:latest",
             "INTERNAL_API_KEY=polleria-internal-api-key:latest",
+            "MAIL_PASSWORD=polleria-mail-password:latest",
             "MINIO_ACCESS_KEY=polleria-minio-access-key:latest",
             "MINIO_SECRET_KEY=polleria-minio-secret-key:latest"
         )

@@ -1,5 +1,6 @@
 package com.sistema.polleria.feedback.controller;
 
+import com.sistema.polleria.feedback.service.RateLimitExceededException;
 import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -67,6 +68,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException e) {
         String msg = e.getReason() != null ? e.getReason() : "Error al procesar la solicitud";
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", msg));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, String>> handleRateLimit(RateLimitExceededException e) {
+        log.warn("Rate limit libro reclamaciones: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("error", e.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

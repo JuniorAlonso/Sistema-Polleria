@@ -1,12 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { EmisorPublicoService } from '../../../core/services/emisor-publico.service';
+import { LibroReclamacionesModalComponent } from '../libro-reclamaciones/libro-reclamaciones-modal.component';
 
 @Component({
   selector: 'app-footer',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, LibroReclamacionesModalComponent],
   template: `
     <footer class="bg-[#0f1013] text-slate-400 text-xs border-t border-white/10 mt-auto font-sans selection:bg-polleria-gold selection:text-slate-900">
       
@@ -78,6 +79,16 @@ import { EmisorPublicoService } from '../../../core/services/emisor-publico.serv
                 Cambios y Cancelaciones (INDECOPI)
               </a>
             </li>
+            <li>
+              <button
+                type="button"
+                (click)="mostrarLibro.set(true)"
+                data-testid="abrir-libro-reclamaciones"
+                class="text-left font-semibold text-polleria-gold hover:underline transition cursor-pointer"
+              >
+                Libro de Reclamaciones Virtual
+              </button>
+            </li>
           </ul>
         </div>
 
@@ -126,12 +137,17 @@ import { EmisorPublicoService } from '../../../core/services/emisor-publico.serv
 
 
     </footer>
+
+    @if (mostrarLibro()) {
+      <app-libro-reclamaciones-modal (closed)="mostrarLibro.set(false)" />
+    }
   `
 })
 export class FooterComponent implements OnInit {
   private readonly emisorPublico = inject(EmisorPublicoService);
   /** RUC y razón social configurados para SUNAT (admin → Configuración SUNAT). */
   readonly emisor = this.emisorPublico.emisor;
+  readonly mostrarLibro = signal(false);
 
   ngOnInit(): void {
     this.emisorPublico.cargar();

@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { isPlatformBrowser } from '@angular/common';
 import { Observable, Subject, tap, catchError, of, map } from 'rxjs';
 import { Resenia, CrearReseniaRequest, ReporteIncidencia, CrearReporteRequest, ResolverReporteRequest, MotivoReclamo, EstadoReclamo } from '../models/feedback.model';
+import { CrearHojaRequest, HojaConfirmacionResponse, HojaReclamacion } from '../models/api-contracts.model';
 import { environment } from '../../../environments/environment';
 import { NotificationService } from './notification.service';
 import { mensajeError } from '../utils/api-error';
@@ -25,6 +26,7 @@ export class FeedbackService {
   readonly wsConnected = signal<boolean>(false);
   readonly nuevoReclamo$ = new Subject<ReporteIncidencia>();
   readonly devolucionesPendientes = signal<ReporteIncidencia[]>([]);
+  readonly hojasLibro = signal<HojaReclamacion[]>([]);
 
   private ws: WebSocket | null = null;
   private wsReconnectTimer: any = null;
@@ -438,6 +440,34 @@ export class FeedbackService {
     ).pipe(
       tap(() => {
         this.notify.showSuccess(`Reembolso de S/ ${monto.toFixed(2)} procesado correctamente en pasarela`);
+      })
+    );
+  }
+
+  // --- Libro de Reclamaciones Virtual (Plan 5) ---
+
+  registrarHojaReclamacion(payload: CrearHojaRequest): Observable<HojaConfirmacionResponse> {
+    return this.http.post<HojaConfirmacionResponse>(`${this.API_URL}/feedback/libro-reclamaciones`, payload);
+  }
+
+  cargarHojasLibro(): void {
+    this.http.get<HojaReclamacion[]>(`${this.API_URL}/feedback/admin/libro-reclamaciones`).pipe(
+      tap(data => {
+        this.cargaError.set(null);
+        this.hojasLibro.set(data || []);
+      }),
+      catchError((err: unknown) => {
+        this.cargaError.set(mensajeError(err, 'No se pudo cargar el Libro de Reclamaciones.'));
+        return of([]);
+      })
+    ).subscribe();
+  }
+
+  responderHojaLibro(id: number, respuesta: string): Observable<HojaReclamacion> {
+    return this.http.patch<HojaReclamacion>(`${this.API_URL}/feedback/admin/libro-reclamaciones/${id}/responder`, { respuesta }).pipe(
+      tap(actualizada => {
+        this.hojasLibro.update(prev => prev.map(h => h.id === id ? actualizada : h));
+        this.notify.showSuccess('Respuesta registrada y enviada por correo');
       })
     );
   }

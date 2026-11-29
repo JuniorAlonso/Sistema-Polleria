@@ -11,6 +11,7 @@ import { ClaimsListComponent } from '../../components/feedback/claims-list.compo
 import { ReviewsListComponent } from '../../components/feedback/reviews-list.component';
 import { ClaimResolutionModalComponent } from '../../components/feedback/claim-resolution-modal.component';
 import { PhotoViewerModalComponent } from '../../components/feedback/photo-viewer-modal.component';
+import { AdminLibroReclamacionesComponent } from '../../components/feedback/admin-libro-reclamaciones.component';
 
 /** Contenedor (smart) de la pestaña FEEDBACK & RECLAMOS: reseñas y libro de reclamaciones. */
 @Component({
@@ -22,7 +23,8 @@ import { PhotoViewerModalComponent } from '../../components/feedback/photo-viewe
     ClaimsListComponent,
     ReviewsListComponent,
     ClaimResolutionModalComponent,
-    PhotoViewerModalComponent
+    PhotoViewerModalComponent,
+    AdminLibroReclamacionesComponent
   ],
   host: { class: 'contents' },
   template: `
@@ -42,14 +44,43 @@ import { PhotoViewerModalComponent } from '../../components/feedback/photo-viewe
         />
       </div>
 
-      <app-claims-list
-        [reportesReclamos]="reportesReclamos()"
-        [ordenes]="ordersService.orders()"
-        (photoRequested)="abrirVisorFoto($event)"
-        (resolveRequested)="abrirModalResolverReclamo($event)"
-      />
+      <div class="flex gap-2 border-b border-white/10 pb-2">
+        <button
+          type="button"
+          (click)="tabActiva.set('RECLAMOS')"
+          [class]="tabActiva() === 'RECLAMOS'
+            ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-polleria-gold text-slate-900'
+            : 'px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white bg-white/5'"
+        >
+          Reclamos & Reseñas
+        </button>
+        <button
+          type="button"
+          (click)="tabActiva.set('LIBRO')"
+          data-testid="tab-libro-reclamaciones"
+          [class]="tabActiva() === 'LIBRO'
+            ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-polleria-gold text-slate-900'
+            : 'px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white bg-white/5'"
+        >
+          Libro de Reclamaciones ({{ feedbackService.hojasLibro().length }})
+        </button>
+      </div>
 
-      <app-reviews-list [resenias]="feedbackService.resenias()" />
+      @if (tabActiva() === 'RECLAMOS') {
+        <app-claims-list
+          [reportesReclamos]="reportesReclamos()"
+          [ordenes]="ordersService.orders()"
+          (photoRequested)="abrirVisorFoto($event)"
+          (resolveRequested)="abrirModalResolverReclamo($event)"
+        />
+
+        <app-reviews-list [resenias]="feedbackService.resenias()" />
+      } @else {
+        <app-admin-libro-reclamaciones
+          [hojas]="feedbackService.hojasLibro()"
+          (actualizar)="feedbackService.cargarHojasLibro()"
+        />
+      }
     </main>
 
     <!-- Modal: revisar y atender reclamo -->
@@ -76,9 +107,12 @@ export class AdminFeedbackPage implements OnInit {
   readonly feedbackService = inject(FeedbackService);
   readonly notify = inject(NotificationService);
 
+  readonly tabActiva = signal<'RECLAMOS' | 'LIBRO'>('RECLAMOS');
+
   ngOnInit(): void {
     this.feedbackService.cargarResenias();
     this.feedbackService.cargarReportes();
+    this.feedbackService.cargarHojasLibro();
   }
 
   // Modal de Resolver Reclamo (Fase 4)

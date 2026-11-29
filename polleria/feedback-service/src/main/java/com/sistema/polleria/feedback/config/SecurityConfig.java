@@ -35,16 +35,23 @@ public class SecurityConfig {
     @Value("${app.cors.allow-loopback:false}")
     private boolean allowLoopback;
 
-    /** Cualquier puerto de loopback: `ng serve` cambia de puerto cuando 4200 está ocupado. */
+    /**
+     * Cualquier puerto de loopback: `ng serve` cambia de puerto cuando 4200 está
+     * ocupado.
+     */
     static final String LOOPBACK_LOCALHOST = "http://localhost:[*]";
     static final String LOOPBACK_IPV4 = "http://127.0.0.1:[*]";
     static final String LOOPBACK_IPV6 = "http://[::1]:[*]";
 
     /**
-     * Orígenes CORS: los configurados más cualquier puerto de loopback. El panel corre en la misma
-     * máquina que el servicio y `ng serve` cambia de puerto cuando 4200 está ocupado (o el usuario abre
-     * la app por 127.0.0.1 / [::1]). Con la lista exacta el preflight respondía 403 sin
-     * `Access-Control-Allow-Origin`, el navegador no enviaba la petición y el login nunca llegaba al
+     * Orígenes CORS: los configurados más cualquier puerto de loopback. El panel
+     * corre en la misma
+     * máquina que el servicio y `ng serve` cambia de puerto cuando 4200 está
+     * ocupado (o el usuario abre
+     * la app por 127.0.0.1 / [::1]). Con la lista exacta el preflight respondía 403
+     * sin
+     * `Access-Control-Allow-Origin`, el navegador no enviaba la petición y el login
+     * nunca llegaba al
      * backend. Un origen externo sigue sin habilitarse.
      */
     static List<String> origenesPermitidos(String configurados) {
@@ -74,13 +81,15 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/feedback/resenias/producto/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/feedback/resenias").permitAll()
-                        // /feedback/evidencias/** y /feedback/reportes/orden/** requieren autenticación (D4.5)
-                        .anyRequest().authenticated()
-                )
+                        // Libro de Reclamaciones público sin autenticación (D5.2)
+                        .requestMatchers(HttpMethod.POST, "/feedback/libro-reclamaciones").permitAll()
+                        // /feedback/evidencias/** y /feedback/reportes/orden/** requieren autenticación
+                        // (D4.5)
+                        .anyRequest().authenticated())
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.deny())
-                        .contentTypeOptions(contentType -> {})
-                )
+                        .contentTypeOptions(contentType -> {
+                        }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
