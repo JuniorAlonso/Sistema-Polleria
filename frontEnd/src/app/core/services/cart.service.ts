@@ -1,6 +1,7 @@
 import { Injectable, signal, computed, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Product, CartItem } from '../models/product.model';
+import { OrderType } from '../models/order.model';
 
 export interface CartSyncResult {
   cambiosPrecio: string[];
@@ -17,7 +18,14 @@ export class CartService {
 
   // State Signals
   readonly items = signal<CartItem[]>([]);
+  /** Tarifa de delivery; solo se cobra si el cliente elige DELIVERY. */
   readonly costoEnvio = signal<number>(6.00);
+  /** Cómo recibe el pedido. Lo comparten el carrito y el checkout para que el total coincida. */
+  readonly tipoEntrega = signal<OrderType>('DELIVERY');
+  /** Envío que realmente se cobra: 0 al recoger en tienda o con el carrito vacío. */
+  readonly envioAplicado = computed(() =>
+    this.subtotal() > 0 && this.tipoEntrega() === 'DELIVERY' ? this.costoEnvio() : 0
+  );
   readonly descuento = signal<number>(0.00);
   readonly isCartOpen = signal<boolean>(false);
 
@@ -31,10 +39,7 @@ export class CartService {
   );
 
   readonly total = computed(() => {
-    const sub = this.subtotal();
-    const envio = sub > 0 ? this.costoEnvio() : 0;
-    const desc = this.descuento();
-    return Math.max(0, sub + envio - desc);
+    return Math.max(0, this.subtotal() + this.envioAplicado() - this.descuento());
   });
 
   readonly isEmpty = computed(() => this.items().length === 0);
@@ -199,6 +204,6 @@ export class CartService {
   }
 
   setTipoEntrega(isDelivery: boolean): void {
-    this.costoEnvio.set(isDelivery ? 6.00 : 0.00);
+    this.tipoEntrega.set(isDelivery ? 'DELIVERY' : 'RECOJO_EN_TIENDA');
   }
 }

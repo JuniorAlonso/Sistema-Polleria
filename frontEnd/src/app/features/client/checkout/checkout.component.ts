@@ -429,7 +429,8 @@ export class CheckoutComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private notify = inject(NotificationService);
 
-  readonly tipoPedido = signal<OrderType>('DELIVERY');
+  /** Misma señal que el carrito: lo que el cliente eligió allí ya viene marcado aquí. */
+  readonly tipoPedido = this.cart.tipoEntrega;
   readonly metodoPago = signal<PaymentMethod>('TARJETA');
   readonly isProcessing = signal<boolean>(false);
   readonly sancionActiva = signal<boolean>(false);

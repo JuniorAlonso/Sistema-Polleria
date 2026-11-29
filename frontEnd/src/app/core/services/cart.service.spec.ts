@@ -89,4 +89,20 @@ describe('CartService (FE-07: stock limits and catalog sync)', () => {
     expect(service.items().length).toBe(1);
     expect(service.items()[0].subtotal).toBe(60);
   });
+
+  it('solo cobra delivery si el cliente elige DELIVERY; al recoger en tienda el envío es 0', () => {
+    service.addItem(makeProduct({ id: '1', precio: 65.5 }), 1);
+
+    expect(service.tipoEntrega()).toBe('DELIVERY');
+    expect(service.total()).toBe(71.5);
+
+    service.setTipoEntrega(false);
+    expect(service.tipoEntrega()).toBe('RECOJO_EN_TIENDA');
+    expect(service.envioAplicado()).toBe(0);
+    expect(service.total()).toBe(65.5);
+    expect(service.costoEnvio()).withContext('la tarifa no se pierde').toBe(6);
+
+    service.setTipoEntrega(true);
+    expect(service.total()).toBe(71.5);
+  });
 });

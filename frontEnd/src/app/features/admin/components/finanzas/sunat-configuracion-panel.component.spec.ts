@@ -138,6 +138,29 @@ describe('SunatConfiguracionPanelComponent', () => {
     expect(component.certPassword).toBe('');
   });
 
+  it('no deja que el navegador autocomplete el usuario SOL y rechaza un correo', () => {
+    iniciar();
+    const usuario = el('sol-usuario') as HTMLInputElement;
+    expect(usuario.readOnly).toBeTrue();
+    expect((el('sol-clave') as HTMLInputElement).readOnly).toBeTrue();
+    expect((el('cert-password') as HTMLInputElement).readOnly).toBeTrue();
+
+    usuario.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(usuario.readOnly).toBeFalse();
+
+    component.solUsuario = 'admin.polleria@yopmail.com';
+    component.solClave = 'x';
+    fixture.detectChanges();
+    expect(el('error-sol-usuario')?.textContent).toContain('no un correo');
+    expect((el('guardar-sol') as HTMLButtonElement).disabled).toBeTrue();
+
+    component.solUsuario = '20000000001MODDATOS';
+    fixture.detectChanges();
+    expect(el('error-sol-usuario')).toBeNull();
+    expect((el('guardar-sol') as HTMLButtonElement).disabled).toBeFalse();
+  });
+
   it('sin clave de cifrado en el servidor deshabilita certificado y SOL y lo advierte', () => {
     iniciar(config({ cifradoDisponible: false, advertencias: ['El servidor no tiene SUNAT_CLAVE_CIFRADO'] }));
     component.solUsuario = 'X';

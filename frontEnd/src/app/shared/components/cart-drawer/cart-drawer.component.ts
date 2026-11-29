@@ -136,18 +136,32 @@ import { NotificationService } from '../../../core/services/notification.service
         <!-- Footer / Checkout calculations -->
         @if (!cart.isEmpty()) {
           <div class="p-5 bg-slate-50 border-t border-slate-200 space-y-3">
+            <!-- Cómo recibe el pedido: decide si se cobra delivery -->
+            <div class="grid grid-cols-2 gap-1 bg-white border border-slate-200 rounded-xl p-1 text-xs font-bold" role="radiogroup" aria-label="Tipo de entrega">
+              <button type="button" role="radio" data-testid="entrega-delivery"
+                      [attr.aria-checked]="cart.tipoEntrega() === 'DELIVERY'"
+                      (click)="cart.setTipoEntrega(true)"
+                      [ngClass]="cart.tipoEntrega() === 'DELIVERY' ? 'bg-brand-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'"
+                      class="py-2 rounded-lg transition">Delivery</button>
+              <button type="button" role="radio" data-testid="entrega-recojo"
+                      [attr.aria-checked]="cart.tipoEntrega() === 'RECOJO_EN_TIENDA'"
+                      (click)="cart.setTipoEntrega(false)"
+                      [ngClass]="cart.tipoEntrega() === 'RECOJO_EN_TIENDA' ? 'bg-brand-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'"
+                      class="py-2 rounded-lg transition">Recojo en tienda</button>
+            </div>
+
             <div class="space-y-1.5 text-sm">
               <div class="flex justify-between text-slate-500">
                 <span>Subtotal</span>
                 <span class="font-medium text-slate-800">{{ cart.subtotal() | currencyPEN }}</span>
               </div>
               <div class="flex justify-between text-slate-500">
-                <span>Delivery <span class="text-[11px]">(gratis si recoges en tienda)</span></span>
-                <span class="font-medium text-slate-800">{{ cart.costoEnvio() | currencyPEN }}</span>
+                <span>{{ cart.tipoEntrega() === 'DELIVERY' ? 'Delivery' : 'Recojo en tienda' }}</span>
+                <span class="font-medium text-slate-800" data-testid="envio-carrito">{{ cart.tipoEntrega() === 'DELIVERY' ? (cart.envioAplicado() | currencyPEN) : 'Gratis' }}</span>
               </div>
               <div class="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                <span class="font-bold text-slate-900">Total con delivery</span>
-                <span class="text-xl font-extrabold text-brand-600">{{ cart.total() | currencyPEN }}</span>
+                <span class="font-bold text-slate-900">Total</span>
+                <span class="text-xl font-extrabold text-brand-600" data-testid="total-carrito">{{ cart.total() | currencyPEN }}</span>
               </div>
             </div>
 

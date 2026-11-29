@@ -114,4 +114,36 @@ describe('CajeroHistorialTabComponent', () => {
     expect(text).not.toContain('Tarjeta POS');
     expect(text).not.toContain('POS');
   });
+
+  it('lista los comprobantes de hoy aunque no estén cobrados y permite enviarlos a SUNAT', () => {
+    const d = new Date();
+    const dd = (n: number) => String(n).padStart(2, '0');
+    const hoy = `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}`;
+    const enviados: number[] = [];
+    component.enviarSunat.subscribe(id => enviados.push(id));
+
+    fixture.componentRef.setInput('cobros', []);
+    fixture.componentRef.setInput('comprobantesPorOrden', new Map([
+      [3, comprobante({ id: 2, ordenId: 3, serieCorrelativo: 'B001-000002', emitidoEn: `${hoy}T13:38:13`,
+        estadoPagoTexto: 'COBRAR EN EFECTIVO: S/ 42.00', total: 42 })],
+      [1, comprobante({ id: 1, ordenId: 1, serieCorrelativo: 'B001-000001', emitidoEn: '2020-01-01T10:00:00' })]
+    ]));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const filas = el.querySelectorAll('[data-testid="fila-comprobante"]');
+    expect(filas.length).withContext('solo los de hoy').toBe(1);
+    expect(filas[0].textContent).toContain('B001-000002');
+    expect(filas[0].textContent).toContain('#POL-3');
+    expect(filas[0].textContent).toContain('COBRAR EN EFECTIVO');
+
+    const enviar = Array.from(filas[0].querySelectorAll('button')).find(b => b.textContent?.includes('Enviar a SUNAT')) as HTMLButtonElement;
+    enviar.click();
+    expect(enviados).toEqual([3]);
+
+    fixture.componentRef.setInput('enviosPorOrden', new Map([[3, envio({ ordenId: 3 })]]));
+    fixture.detectChanges();
+    expect(filas[0].textContent).not.toContain('Enviar a SUNAT');
+    expect(el.querySelector('[data-testid="fila-comprobante"]')?.textContent).toContain('ACEPTADO');
+  });
 });

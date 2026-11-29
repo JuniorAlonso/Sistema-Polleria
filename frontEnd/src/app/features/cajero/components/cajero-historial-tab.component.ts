@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
 import { CobroDelDia } from '../models/cajero.models';
@@ -49,9 +49,7 @@ import { parsePositiveIntId } from '../../../core/utils/id';
                   <tbody class="divide-y divide-white/5 font-medium">
                     @for (cobro of cobros(); track cobro.id) {
                       @let ordenId = obtenerOrdenId(cobro);
-                      @let envio = ordenId ? enviosPorOrden().get(ordenId) : undefined;
                       @let comprobante = ordenId && comprobantesPorOrden() ? comprobantesPorOrden()!.get(ordenId) : undefined;
-                      @let enviando = ordenId ? enviandoOrdenIds().has(ordenId) : false;
                       <tr class="hover:bg-white/5 transition">
                         <td class="py-2.5 px-3 font-mono text-slate-400">
                           {{ cobro.fechaHora | date:'shortTime' }}
@@ -76,6 +74,83 @@ import { parsePositiveIntId } from '../../../core/utils/id';
                           {{ cobro.monto | currencyPEN }}
                         </td>
                         <td class="py-2.5 px-3">
+                          <ng-container *ngTemplateOutlet="celdaSunat; context: { ordenId: ordenId, comprobante: comprobante }" />
+                        </td>
+                        <td class="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            (click)="reimprimir.emit(cobro)"
+                            class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-[11px] font-bold transition cursor-pointer"
+                          >
+                            Ticket
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="8" class="py-8 text-center text-slate-500">
+                          Aún no se han registrado cobros en esta sesión.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Todas las boletas/facturas emitidas hoy, cobradas o no (ej. delivery contraentrega
+                 cuyo efectivo aún tiene el repartidor): el cajero las puede enviar a SUNAT ya. -->
+            <div class="p-5 rounded-2xl bg-[#14161a] border border-white/10 space-y-4" data-testid="comprobantes-del-dia">
+              <div>
+                <h3 class="font-bold text-sm text-white uppercase tracking-wider">Comprobantes emitidos hoy</h3>
+                <p class="text-xs text-slate-400">
+                  Todas las boletas y facturas del día, aunque el pedido todavía no se haya cobrado.
+                </p>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-white/10 text-slate-400 uppercase text-[10px] tracking-wider font-extrabold">
+                      <th class="py-2.5 px-3">Hora</th>
+                      <th class="py-2.5 px-3">Comprobante</th>
+                      <th class="py-2.5 px-3">Orden</th>
+                      <th class="py-2.5 px-3">Cliente</th>
+                      <th class="py-2.5 px-3">Total</th>
+                      <th class="py-2.5 px-3">Pago</th>
+                      <th class="py-2.5 px-3">SUNAT</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/5 font-medium">
+                    @for (c of comprobantesDeHoy(); track c.id) {
+                      <tr class="hover:bg-white/5 transition" data-testid="fila-comprobante">
+                        <td class="py-2.5 px-3 font-mono text-slate-400">{{ c.emitidoEn | date:'shortTime' }}</td>
+                        <td class="py-2.5 px-3">
+                          <span class="font-mono font-bold text-white">{{ c.serieCorrelativo }}</span>
+                          <span class="block text-[10px] text-slate-500">{{ c.tipo }}</span>
+                        </td>
+                        <td class="py-2.5 px-3 font-mono text-slate-300">#POL-{{ c.ordenId }}</td>
+                        <td class="py-2.5 px-3 text-slate-200">{{ c.clienteNombre || '—' }}</td>
+                        <td class="py-2.5 px-3 font-mono font-bold text-polleria-gold">{{ c.total | currencyPEN }}</td>
+                        <td class="py-2.5 px-3 text-[10px] text-slate-400">{{ c.estadoPagoTexto }}</td>
+                        <td class="py-2.5 px-3">
+                          <ng-container *ngTemplateOutlet="celdaSunat; context: { ordenId: c.ordenId, comprobante: c }" />
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="7" class="py-8 text-center text-slate-500">
+                          {{ comprobantesPorOrden() === null ? 'Cargando comprobantes...' : 'Hoy todavía no se emitieron comprobantes.' }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <ng-template #celdaSunat let-ordenId="ordenId" let-comprobante="comprobante">
+                          @let envio = ordenId ? enviosPorOrden().get(ordenId) : undefined;
+                          @let enviando = ordenId ? enviandoOrdenIds().has(ordenId) : false;
                           @if (envio) {
                             <div class="flex flex-wrap items-center gap-1.5">
                               <span
@@ -139,28 +214,7 @@ import { parsePositiveIntId } from '../../../core/utils/id';
                           } @else {
                             <span class="text-slate-500 text-[10px]">—</span>
                           }
-                        </td>
-                        <td class="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            (click)="reimprimir.emit(cobro)"
-                            class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-[11px] font-bold transition cursor-pointer"
-                          >
-                            Ticket
-                          </button>
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr>
-                        <td colspan="8" class="py-8 text-center text-slate-500">
-                          Aún no se han registrado cobros en esta sesión.
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            </ng-template>
   `
 })
 export class CajeroHistorialTabComponent {
@@ -175,6 +229,16 @@ export class CajeroHistorialTabComponent {
   readonly verTicketSunat = output<number>();
   readonly descargarXml = output<number>();
   readonly descargarCdr = output<number>();
+
+  /** Comprobantes emitidos hoy (fecha local), los más recientes primero. */
+  readonly comprobantesDeHoy = computed(() => {
+    const mapa = this.comprobantesPorOrden();
+    if (!mapa) return [];
+    const hoy = fechaLocal(new Date());
+    return [...mapa.values()]
+      .filter(c => c.emitidoEn?.slice(0, 10) === hoy)
+      .sort((a, b) => b.emitidoEn.localeCompare(a.emitidoEn));
+  });
 
   readonly formatearMetodoCobro = formatearMetodoCobro;
   readonly claseMetodoCobro = claseMetodoCobro;
@@ -194,4 +258,10 @@ export class CajeroHistorialTabComponent {
       default: return 'bg-white/10 text-slate-300';
     }
   }
+}
+
+/** YYYY-MM-DD en la zona del navegador (emitidoEn llega como LocalDateTime de Lima, sin zona). */
+function fechaLocal(d: Date): string {
+  const dd = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}`;
 }

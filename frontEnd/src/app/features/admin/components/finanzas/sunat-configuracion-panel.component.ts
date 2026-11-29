@@ -148,7 +148,10 @@ const EMISOR_VACIO: EmisorSunat = {
               </label>
               <label class="block space-y-1">
                 <span class="text-slate-400 font-bold">Contraseña del certificado</span>
-                <input type="password" name="certPassword" [(ngModel)]="certPassword" autocomplete="off" class="campo" />
+                <!-- readonly hasta el foco: el navegador no autocompleta campos readonly -->
+                <input type="password" name="certPassword" [(ngModel)]="certPassword" autocomplete="new-password"
+                       [readonly]="!editables.has('certPassword')" (focus)="habilitar('certPassword')"
+                       data-testid="cert-password" class="campo" />
               </label>
               <button type="button" (click)="pedirConfirmacion('CERTIFICADO')"
                       [disabled]="!archivo() || !c.cifradoDisponible || guardando()"
@@ -172,14 +175,22 @@ const EMISOR_VACIO: EmisorSunat = {
             <div class="space-y-2 text-xs border-t border-white/5 pt-3">
               <label class="block space-y-1">
                 <span class="text-slate-400 font-bold">Usuario secundario (sin el RUC)</span>
-                <input name="solUsuario" [(ngModel)]="solUsuario" maxlength="30" autocomplete="off" placeholder="MODDATOS" class="campo font-mono uppercase" />
+                <!-- readonly hasta el foco: así Chrome no mete aquí el correo del login (ignora autocomplete="off") -->
+                <input name="solUsuario" [(ngModel)]="solUsuario" maxlength="41" autocomplete="off" placeholder="MODDATOS"
+                       [readonly]="!editables.has('solUsuario')" (focus)="habilitar('solUsuario')"
+                       data-testid="sol-usuario" class="campo font-mono uppercase" />
+                @if (errorSolUsuario()) {
+                  <p class="text-red-400" data-testid="error-sol-usuario">{{ errorSolUsuario() }}</p>
+                }
               </label>
               <label class="block space-y-1">
                 <span class="text-slate-400 font-bold">Clave SOL</span>
-                <input type="password" name="solClave" [(ngModel)]="solClave" maxlength="100" autocomplete="new-password" class="campo" />
+                <input type="password" name="solClave" [(ngModel)]="solClave" maxlength="100" autocomplete="new-password"
+                       [readonly]="!editables.has('solClave')" (focus)="habilitar('solClave')"
+                       data-testid="sol-clave" class="campo" />
               </label>
               <button type="button" (click)="pedirConfirmacion('SOL')"
-                      [disabled]="!solUsuario.trim() || !solClave || !c.cifradoDisponible || guardando()"
+                      [disabled]="!solUsuario.trim() || !!errorSolUsuario() || !solClave || !c.cifradoDisponible || guardando()"
                       data-testid="guardar-sol" class="boton-primario w-full">Guardar credenciales SOL</button>
             </div>
           </section>
@@ -267,6 +278,22 @@ export class SunatConfiguracionPanelComponent implements OnInit {
   passwordAdmin = '';
 
   readonly errorRuc = computed(() => validarRuc(this.rucEditado()));
+
+  /** Campos sensibles que ya recibieron foco (antes están readonly para que el navegador no los autocomplete). */
+  readonly editables = new Set<string>();
+
+  habilitar(campo: string): void {
+    this.editables.add(campo);
+  }
+
+  /** Mismo criterio que el backend: solo letras y números (puede venir con el RUC delante). */
+  errorSolUsuario(): string | null {
+    const usuario = this.solUsuario.trim();
+    if (!usuario) return null;
+    return /^[A-Za-z0-9]{1,41}$/.test(usuario)
+      ? null
+      : 'El usuario SOL solo lleva letras y números (ej. MODDATOS), no un correo.';
+  }
 
   readonly descripcionAccion = computed(() => {
     switch (this.accionPendiente()) {
