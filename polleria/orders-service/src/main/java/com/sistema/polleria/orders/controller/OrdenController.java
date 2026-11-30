@@ -273,7 +273,7 @@ public class OrdenController {
         if (soloActivos) {
             return ResponseEntity.ok(ordenService.listarActivos());
         }
-        return ResponseEntity.ok(ordenService.listarActivosYCompletadosHoy());
+        return ResponseEntity.ok(ordenService.listarActivosYCompletadosUltimas24Horas());
     }
 
     @PatchMapping("/{id}/estado")

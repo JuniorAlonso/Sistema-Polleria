@@ -330,9 +330,15 @@ interface BorradorCheckout {
                       [min]="totalPagar()"
                       step="5"
                       placeholder="{{ totalPagar() }}"
-                      class="w-full pl-8 pr-3 py-2 rounded-lg bg-black/40 border border-white/20 text-white font-mono text-sm focus:ring-1 focus:ring-emerald-400 outline-none"
+                      class="w-full pl-8 pr-3 py-2 rounded-lg bg-black/40 border text-white font-mono text-sm focus:ring-1 outline-none"
+                      [ngClass]="montoEfectivoInsuficiente() ? 'border-rose-500 focus:ring-rose-400' : 'border-white/20 focus:ring-emerald-400'"
                     />
                   </div>
+                  @if (montoEfectivoInsuficiente()) {
+                    <p class="text-[11px] font-semibold text-rose-300" role="alert">
+                      El monto debe ser al menos {{ totalPagar() | currencyPEN }}.
+                    </p>
+                  }
                 </div>
 
                 <div class="flex items-center justify-between p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/20 text-xs">
@@ -559,6 +565,14 @@ export class CheckoutComponent implements OnInit {
     }
   }
 
+  montoEfectivoInsuficiente(): boolean {
+    if (this.montoPagaCon === null || this.montoPagaCon === undefined || String(this.montoPagaCon).trim() === '') {
+      return false;
+    }
+    const paga = Number(this.montoPagaCon);
+    return !Number.isFinite(paga) || paga < this.totalPagar();
+  }
+
   calcularVuelto(): number {
     const paga = Number(this.montoPagaCon) || 0;
     const total = this.totalPagar();
@@ -782,8 +796,9 @@ export class CheckoutComponent implements OnInit {
       return;
     }
 
-    const paga = Number(this.montoPagaCon) || this.totalPagar();
-    if (paga < this.totalPagar()) {
+    const sinMonto = this.montoPagaCon === null || this.montoPagaCon === undefined || String(this.montoPagaCon).trim() === '';
+    const paga = sinMonto ? this.totalPagar() : Number(this.montoPagaCon);
+    if (!Number.isFinite(paga) || paga < this.totalPagar()) {
       this.notify.showError('Monto de pago insuficiente', `El monto debe ser al menos de S/ ${this.totalPagar().toFixed(2)}`);
       return;
     }

@@ -48,4 +48,10 @@ describe('AdminFeedbackPage', () => {
     fixture.detectChanges();
     expect(component.tabActiva()).toBe('LIBRO');
   });
+
+  it('muestra la cantidad de reclamos pendientes en el badge de Reclamos & Reseñas', () => {
+    const badge = fixture.nativeElement.querySelector('[data-testid="badge-reclamos-pendientes"]') as HTMLElement;
+    expect(badge).toBeTruthy();
+    expect(badge.textContent?.trim()).toBe('0');
+  });
 });

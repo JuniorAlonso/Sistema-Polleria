@@ -60,8 +60,11 @@ export class ProductsService {
     { key: 'TODOS', label: 'Todo el Menú' },
     { key: 'POLLOS_A_LA_BRASA', label: 'Pollo a la Brasa' },
     { key: 'COMBOS_FAMILIARES', label: 'Combos Familiares' },
-    { key: 'PIQUEOS_Y_BEBIDAS', label: 'Piqueos y Entradas' },
-    { key: 'BEBIDAS', label: 'Bebidas' }
+    { key: 'COMBOS_Y_PROMOCIONES', label: 'Promociones' },
+    { key: 'PIQUEOS_Y_BEBIDAS', label: 'Parrillas y Piqueos' },
+    { key: 'GUARNICIONES', label: 'Guarniciones' },
+    { key: 'BEBIDAS', label: 'Bebidas' },
+    { key: 'POSTRES', label: 'Postres' }
   ];
 
   constructor() {

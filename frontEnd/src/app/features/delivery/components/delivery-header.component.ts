@@ -29,11 +29,6 @@ import { CurrencyPENPipe } from '../../../shared/pipes/currency-pen.pipe';
               <span class="text-slate-400">Total Efectivo a Rendir:</span>
               <span class="font-display font-bold text-polleria-gold">{{ totalEfectivo() | currencyPEN }}</span>
             </div>
-
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 font-bold">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-              <span>GPS Activo (Ica)</span>
-            </div>
           </div>
 
         </header>

@@ -477,9 +477,13 @@ public class OrdenService {
         return ordenRepository.findActivos().stream().map(OrdenResponse::from).toList();
     }
 
+    /** Ventana móvil de visibilidad de pedidos completados en el tablero operativo. */
+    static final long HORAS_COMPLETADOS_VISIBLES = 24;
+
     @Transactional(readOnly = true)
-    public List<OrdenResponse> listarActivosYCompletadosHoy() {
-        return ordenRepository.findActivosYCompletadosHoy().stream().map(OrdenResponse::from).toList();
+    public List<OrdenResponse> listarActivosYCompletadosUltimas24Horas() {
+        LocalDateTime desde = LocalDateTime.now(clock).minusHours(HORAS_COMPLETADOS_VISIBLES);
+        return ordenRepository.findActivosYCompletadosDesde(desde).stream().map(OrdenResponse::from).toList();
     }
 
     @Transactional(readOnly = true)

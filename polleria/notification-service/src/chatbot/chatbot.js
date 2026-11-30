@@ -128,14 +128,21 @@ const NEGATIVOS = ['no', 'n', 'no soy de ica'];
 const CONFIRMAR = ['confirmar', 'confirmo', 'finalizar', 'finalizo', 'terminar', 'termino', 'pagar'];
 const VER_CARRITO = ['carrito', 'ver carrito', 'mi carrito'];
 const VER_CARTA = ['carta', 'menu', 'catalogo', 'la carta', 'ver carta'];
-const AGRADECIMIENTOS = ['ok', 'okok', 'oki', 'okey', 'gracias', 'muchas gracias', 'gracia', 'listo', 'perfecto', 'vale', 'dale', 'chevere', 'genial'];
+const AGRADECIMIENTOS_EXACTOS = [
+    'ok', 'okok', 'oki', 'okey', 'gracias', 'muchas gracias', 'mil gracias', 'gracia',
+    'listo', 'perfecto', 'vale', 'dale', 'chevere', 'genial',
+    'ok gracias', 'listo gracias', 'perfecto gracias', 'genial gracias', 'muchas gracias de verdad'
+];
 
 function esMensajeAgradecimiento(texto) {
     if (!texto) return false;
-    const limpio = String(texto || '').toLowerCase().replace(/[¡!¿?.,;:~*_-]/g, ' ').replace(/\s+/g, ' ').trim();
+    const original = String(texto || '');
+    if (/[¿?]/.test(original)) return false;
+    const limpio = original.toLowerCase().replace(/[¡!.,;:~*_-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!limpio) return false;
-    if (AGRADECIMIENTOS.includes(limpio)) return true;
-    return AGRADECIMIENTOS.some(p => limpio === p || limpio.startsWith(p + ' ') || limpio.endsWith(' ' + p) || limpio.includes(' ' + p + ' '));
+    if (AGRADECIMIENTOS_EXACTOS.includes(limpio)) return true;
+    const palabras = limpio.split(' ');
+    return palabras.length <= 4 && palabras.some(p => p === 'gracias' || p === 'gracia');
 }
 
 const CANCELACIONES = ['cancelar', 'cancela', 'cancelar pedido', 'salir', 'reiniciar', 'abortar', 'anular', 'volver'];
@@ -423,7 +430,7 @@ class BotPedidos {
         if (esCancelacion(texto)) return getMainMenu();
 
         if (esMensajeAgradecimiento(texto)) {
-            return '¡A ti! Que disfrutes tu pedido. Si necesitas algo más o deseas hacer un nuevo pedido, escribe *hola* para ver el menú. 🍗';
+            return '¡Con gusto! Te iremos avisando por este chat sobre tu pedido. Si deseas consultar su estado escribe *2*, o *hola* para ver el menú. 🍗';
         }
 
         if (texto === '1' || esIntentoDePedido(texto)) {

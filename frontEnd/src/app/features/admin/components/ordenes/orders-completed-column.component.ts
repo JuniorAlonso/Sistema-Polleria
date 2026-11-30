@@ -19,9 +19,14 @@ import { getCodeNum } from '../../shared/admin-format.util';
                     <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    <h2 class="font-display text-lg tracking-wider uppercase text-slate-950 font-black">
-                      COMPLETADO
-                    </h2>
+                    <div>
+                      <h2 class="font-display text-lg leading-tight tracking-wider uppercase text-slate-950 font-black">
+                        COMPLETADO
+                      </h2>
+                      <p class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-950/70">
+                        Últimas 24 h
+                      </p>
+                    </div>
                   </div>
                   <span class="w-6 h-6 rounded-full bg-slate-950 text-white text-xs font-black flex items-center justify-center font-mono">
                     {{ orders().length }}

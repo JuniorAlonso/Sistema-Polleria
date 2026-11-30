@@ -36,10 +36,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * P2 de la auditoría — “completados hoy” se fecha por `actualizadoEn`, no por `creadoEn`.
+ * Ventana de 24 horas para pedidos completados en `GET /ordenes`, fechada por `actualizadoEn`.
  *
- * Una comanda creada antes de medianoche y cobrada después debe aparecer en el tablero de hoy;
- * una comanda vieja que se completó ayer no debe aparecer. Antes ambas se filtraban por `creadoEn`.
+ * Una comanda completada dentro de las últimas 24 horas (incluso si se creó antes o ayer) debe
+ * aparecer en el tablero; una completada hace más de 24 horas no debe aparecer.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -79,24 +79,31 @@ class CompletadosHoyTest {
     }
 
     @Test
-    void unaComandaCreadaAyerYCompletadaHoyApareceYUnaCompletadaAyerNo() throws Exception {
+    void aparecenCompletadosDeUltimas24HorasYNoLosAnteriores() throws Exception {
         Assumptions.assumeTrue(postgresDisponible(),
                 "PostgreSQL de pruebas no disponible en localhost:5433 (levanta el stack Docker)");
 
-        Long completadaHoy = crearPedidoDelivery();
-        Long completadaAyer = crearPedidoDelivery();
+        Long completadaReciente = crearPedidoDelivery();
+        Long completadaHace23Horas = crearPedidoDelivery();
+        Long completadaHace25Horas = crearPedidoDelivery();
 
+        LocalDateTime ahora = LocalDateTime.now();
         // Se backdatea creado_en por SQL: la entidad lo marca updatable=false.
         jdbcTemplate.update(
                 "UPDATE ordenes SET creado_en = ?, actualizado_en = ?, estado = 'ENTREGADO' WHERE id = ?",
-                Timestamp.valueOf(LocalDateTime.now().minusDays(1)),
-                Timestamp.valueOf(LocalDateTime.now()),
-                completadaHoy);
+                Timestamp.valueOf(ahora.minusDays(2)),
+                Timestamp.valueOf(ahora.minusMinutes(10)),
+                completadaReciente);
         jdbcTemplate.update(
                 "UPDATE ordenes SET creado_en = ?, actualizado_en = ?, estado = 'ENTREGADO' WHERE id = ?",
-                Timestamp.valueOf(LocalDateTime.now().minusDays(2)),
-                Timestamp.valueOf(LocalDateTime.now().minusDays(1)),
-                completadaAyer);
+                Timestamp.valueOf(ahora.minusDays(2)),
+                Timestamp.valueOf(ahora.minusHours(23)),
+                completadaHace23Horas);
+        jdbcTemplate.update(
+                "UPDATE ordenes SET creado_en = ?, actualizado_en = ?, estado = 'ENTREGADO' WHERE id = ?",
+                Timestamp.valueOf(ahora.minusDays(3)),
+                Timestamp.valueOf(ahora.minusHours(25)),
+                completadaHace25Horas);
 
         ResponseEntity<String> lista = rest.exchange("/ordenes", HttpMethod.GET,
                 new HttpEntity<>(cabeceras(tokenDe(MOZO_ID, "MOZO"))), String.class);
@@ -104,10 +111,12 @@ class CompletadosHoyTest {
                 "GET /ordenes debe responder 200: " + lista.getBody());
 
         JsonNode cuerpo = objectMapper.readTree(lista.getBody());
-        assertNotNull(buscarPorId(cuerpo, completadaHoy),
-                "la comanda creada ayer y completada hoy debe aparecer");
-        assertNull(buscarPorId(cuerpo, completadaAyer),
-                "la comanda completada ayer no debe aparecer en el tablero de hoy");
+        assertNotNull(buscarPorId(cuerpo, completadaReciente),
+                "la orden completada hace 10 minutos debe aparecer aunque se haya creado hace 2 días");
+        assertNotNull(buscarPorId(cuerpo, completadaHace23Horas),
+                "la orden completada hace 23 horas debe aparecer dentro de la ventana de 24 horas");
+        assertNull(buscarPorId(cuerpo, completadaHace25Horas),
+                "la orden completada hace 25 horas no debe aparecer fuera de la ventana de 24 horas");
     }
 
     private Long crearPedidoDelivery() throws Exception {

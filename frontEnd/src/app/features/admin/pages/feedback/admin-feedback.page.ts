@@ -48,21 +48,32 @@ import { AdminLibroReclamacionesComponent } from '../../components/feedback/admi
         <button
           type="button"
           (click)="tabActiva.set('RECLAMOS')"
+          data-testid="tab-reclamos-resenias"
           [class]="tabActiva() === 'RECLAMOS'
-            ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-polleria-gold text-slate-900'
-            : 'px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white bg-white/5'"
+            ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 shadow-sm inline-flex items-center gap-2.5 cursor-pointer transition'
+            : 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 inline-flex items-center gap-2.5 cursor-pointer transition'"
         >
-          Reclamos & Reseñas
+          <span>Reclamos & Reseñas</span>
+          <span
+            data-testid="badge-reclamos-pendientes"
+            class="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs"
+            [class.animate-pulse]="feedbackService.reclamosPendientes().length > 0"
+          >
+            {{ feedbackService.reclamosPendientes().length }}
+          </span>
         </button>
         <button
           type="button"
           (click)="tabActiva.set('LIBRO')"
           data-testid="tab-libro-reclamaciones"
           [class]="tabActiva() === 'LIBRO'
-            ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-polleria-gold text-slate-900'
-            : 'px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white bg-white/5'"
+            ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-polleria-gold text-slate-900 inline-flex items-center gap-2.5 cursor-pointer transition'
+            : 'px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 inline-flex items-center gap-2.5 cursor-pointer transition'"
         >
-          Libro de Reclamaciones ({{ feedbackService.hojasLibro().length }})
+          <span>Libro de Reclamaciones</span>
+          <span class="px-2 py-0.5 rounded-full bg-black/25 font-black text-xs">
+            {{ feedbackService.hojasLibro().length }}
+          </span>
         </button>
       </div>
 

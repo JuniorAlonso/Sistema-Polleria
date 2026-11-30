@@ -11,7 +11,7 @@ describe('FeedbackService (FE-12, no fabricated dates, Idempotency-Key)', () => 
   let notify: jasmine.SpyObj<NotificationService>;
 
   beforeEach(() => {
-    notify = jasmine.createSpyObj<NotificationService>('NotificationService', ['showSuccess', 'showError', 'showInfo']);
+    notify = jasmine.createSpyObj<NotificationService>('NotificationService', ['showSuccess', 'showError', 'showInfo', 'showWarning']);
     TestBed.configureTestingModule({
       providers: [
         FeedbackService,
@@ -81,5 +81,24 @@ describe('FeedbackService (FE-12, no fabricated dates, Idempotency-Key)', () => 
       descripcion: 'Faltó gaseosa',
       estado: 'RESUELTO'
     });
+  });
+
+  it('notifica y marca como NUEVO cuando llega un reclamo en recargas posteriores', () => {
+    service.cargarReportes();
+    httpMock.expectOne(r => r.url.endsWith('/feedback/admin/reportes')).flush([
+      { id: 1, ordenId: 10, motivo: 'DEMORA_EXCESIVA', descripcion: 'Tardó mucho', estado: 'ABIERTO' }
+    ]);
+    expect(notify.showWarning).not.toHaveBeenCalled();
+    expect(service.reportes()[0].esNuevo).toBeFalsy();
+
+    service.cargarReportes();
+    httpMock.expectOne(r => r.url.endsWith('/feedback/admin/reportes')).flush([
+      { id: 2, ordenId: 11, motivo: 'PEDIDO_INCOMPLETO', descripcion: 'Faltó papas', estado: 'ABIERTO' },
+      { id: 1, ordenId: 10, motivo: 'DEMORA_EXCESIVA', descripcion: 'Tardó mucho', estado: 'ABIERTO' }
+    ]);
+
+    expect(notify.showWarning).toHaveBeenCalledWith('Nuevo reclamo recibido (Orden #11)', 'Faltó papas');
+    expect(service.reportes().find(r => r.id === 2)?.esNuevo).toBeTrue();
+    expect(service.reportes().find(r => r.id === 1)?.esNuevo).toBeFalsy();
   });
 });

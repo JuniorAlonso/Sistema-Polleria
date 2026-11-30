@@ -15,11 +15,11 @@ import { getCodeNum, ghostHint, ghostWindow, GhostWindow, proofRemainingMs } fro
   imports: [CommonModule, FormsModule, CurrencyPENPipe],
   template: `
       @if (order(); as order) {
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div class="w-full max-w-xl bg-slate-900 border border-polleria-gold/40 rounded-2xl p-6 shadow-2xl space-y-4 text-slate-100 animate-scale-up">
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div class="w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden bg-slate-900 border border-polleria-gold/40 rounded-2xl shadow-2xl text-slate-100 animate-scale-up">
             
             <!-- Modal Header -->
-            <div class="flex justify-between items-start border-b border-white/10 pb-4">
+            <div class="shrink-0 flex justify-between items-start border-b border-white/10 px-5 pt-5 pb-4">
               <div>
                 <div class="flex items-center gap-2.5">
                   <span class="font-mono text-2xl font-black text-polleria-gold">
@@ -53,6 +53,8 @@ import { getCodeNum, ghostHint, ghostWindow, GhostWindow, proofRemainingMs } fro
               </button>
             </div>
 
+            <!-- Scrollable Modal Body -->
+            <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
             <!-- Customer Info -->
             <div class="bg-black/30 p-3.5 rounded-xl border border-white/5 space-y-1.5 text-xs">
               <div class="flex justify-between">
@@ -153,7 +155,7 @@ import { getCodeNum, ghostHint, ghostWindow, GhostWindow, proofRemainingMs } fro
                   <img
                     [src]="pagoImg.comprobanteUrl"
                     alt="Comprobante de Yape del pedido #{{ getCodeNum(order.codigoSeguimiento) }}"
-                    class="w-full max-h-72 object-contain rounded-lg border border-white/10 bg-slate-950"
+                    class="w-full max-h-56 object-contain rounded-lg border border-white/10 bg-slate-950"
                   />
                   @if (pagoImg.motivoRechazo) {
                     <p class="text-[11px] text-rose-300">Motivo de rechazo: {{ pagoImg.motivoRechazo }}</p>
@@ -254,8 +256,10 @@ import { getCodeNum, ghostHint, ghostWindow, GhostWindow, proofRemainingMs } fro
               }
             }
 
+            </div>
+
             <!-- Action Buttons -->
-            <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-white/10">
+            <div class="shrink-0 flex flex-wrap justify-end gap-2 px-5 py-4 border-t border-white/10 bg-slate-900/95">
               @if (order.estado !== 'COMPLETADO' && order.estado !== 'CANCELADO' && order.estado !== 'PEDIDO_FANTASMA') {
                 <button 
                   (click)="cancelled.emit(order); closed.emit()"

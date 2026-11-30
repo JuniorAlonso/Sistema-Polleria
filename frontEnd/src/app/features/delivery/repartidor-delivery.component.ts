@@ -15,7 +15,6 @@ import { BackendEfectivoPendienteLiquidacion } from '../../core/models/api-contr
 import { DeliverySidebarComponent } from './components/delivery-sidebar.component';
 import { DeliveryHeaderComponent } from './components/delivery-header.component';
 import { DeliveryOrderCardComponent } from './components/delivery-order-card.component';
-import { RouteMapComponent } from './components/route-map.component';
 import { CashSettlementComponent } from './components/cash-settlement.component';
 import { DeliveryHistoryComponent } from './components/delivery-history.component';
 import { DeliveryConfirmModalComponent } from './components/delivery-confirm-modal.component';
@@ -36,7 +35,6 @@ export type { DeliveryTab };
     DeliverySidebarComponent,
     DeliveryHeaderComponent,
     DeliveryOrderCardComponent,
-    RouteMapComponent,
     CashSettlementComponent,
     DeliveryHistoryComponent,
     DeliveryConfirmModalComponent
@@ -141,12 +139,7 @@ export type { DeliveryTab };
           </main>
         }
 
-        <!-- ================= TAB 2: MAPA DE RUTA ================= -->
-        @if (activeTab() === 'MAPA_RUTA') {
-          <app-route-map [orders]="misEntregasActivas()" />
-        }
-
-        <!-- ================= TAB 3: COBROS & ARQUEO DE EFECTIVO ================= -->
+        <!-- ================= TAB 2: COBROS & ARQUEO DE EFECTIVO ================= -->
         @if (activeTab() === 'COBROS_RENDICION') {
           <app-cash-settlement
             [totalEfectivo]="totalEfectivoARendir()"
@@ -293,7 +286,6 @@ export class RepartidorDeliveryComponent implements OnInit, OnDestroy {
   getActiveTabLabel(): string {
     switch (this.activeTab()) {
       case 'ENTREGAS_ACTIVAS': return 'Mis entregas y pedidos por tomar';
-      case 'MAPA_RUTA': return 'Ruta Satelital y Cobertura';
       case 'COBROS_RENDICION': return 'Arqueo & Rendición de Caja';
       case 'HISTORIAL': return 'Historial de Entregas del Día';
       default: return 'Panel Repartidor';

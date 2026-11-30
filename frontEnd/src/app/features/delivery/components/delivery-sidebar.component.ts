@@ -47,20 +47,6 @@ import { DeliveryTab } from './delivery.types';
             </span>
           </button>
 
-          <button
-            type="button"
-            (click)="onTabChange.emit('MAPA_RUTA')"
-            class="w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-xs sm:text-sm font-semibold transition cursor-pointer"
-            [ngClass]="activeTab() === 'MAPA_RUTA' ? 'bg-sky-500/15 text-sky-400 border border-sky-500/40 shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'"
-          >
-            <div class="flex items-center gap-3">
-              <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
-              </svg>
-              <span>Ruta & GPS Ica</span>
-            </div>
-          </button>
-
           <div class="pt-3 pb-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-500 px-3">
             Liquidación & Caja
           </div>

@@ -41,13 +41,14 @@ public interface OrdenRepository extends JpaRepository<Orden, Long> {
     @Query("SELECT o FROM Orden o WHERE o.estado NOT IN ('ENTREGADO', 'CANCELADO', 'PEDIDO_FANTASMA') ORDER BY o.creadoEn ASC")
     List<Orden> findActivos();
 
-    // Pedidos activos + completados del día de hoy. El completado se fecha por `actualizadoEn`:
-    // una comanda creada antes de medianoche y cobrada después también cuenta para hoy.
+    // Pedidos activos + completados en las últimas 24 horas (ventana móvil desde `:desde`).
+    // El corte `:desde` se calcula en la JVM (zona horaria America/Lima) y no con CURRENT_DATE
+    // de PostgreSQL para evitar desfases cuando la base de datos corre en UTC.
     @EntityGraph(attributePaths = {"items", "items.producto"})
     @Query("SELECT o FROM Orden o WHERE o.estado NOT IN ('ENTREGADO', 'CANCELADO', 'PEDIDO_FANTASMA') " +
-           "OR (o.estado = 'ENTREGADO' AND CAST(o.actualizadoEn AS date) = CURRENT_DATE) " +
+           "OR (o.estado = 'ENTREGADO' AND COALESCE(o.actualizadoEn, o.creadoEn) >= :desde) " +
            "ORDER BY o.creadoEn DESC")
-    List<Orden> findActivosYCompletadosHoy();
+    List<Orden> findActivosYCompletadosDesde(@Param("desde") java.time.LocalDateTime desde);
 
     // Pedidos activos de cocina (los que cocina debe ver)
     @EntityGraph(attributePaths = {"items", "items.producto"})

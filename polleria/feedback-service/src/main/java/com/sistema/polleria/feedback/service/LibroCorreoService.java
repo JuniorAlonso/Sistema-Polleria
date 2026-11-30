@@ -8,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -32,7 +31,11 @@ public class LibroCorreoService {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
-    @Async
+    /**
+     * Se ejecuta de forma síncrona tras el commit (sin @Async) porque feedback-service corre en
+     * AWS Lambda: al responder HTTP, Lambda congela el contenedor y un hilo @Async se corta antes
+     * de completar el envío SMTP. Los fallos SMTP se capturan aquí para nunca tumbar el registro.
+     */
     public void enviarCopia(Long id) {
         repo.findById(id).ifPresent(h -> {
             if (h.getCopiaEnviadaEn() != null || h.getCopiaIntentos() >= 5) return;
@@ -60,7 +63,7 @@ public class LibroCorreoService {
         });
     }
 
-    @Async
+    /** Síncrono por compatibilidad con AWS Lambda (evita congelación de hilos @Async). */
     public void enviarRespuesta(Long id) {
         repo.findById(id).ifPresent(h -> {
             if (h.getRespuesta() == null || h.getRespuestaEnviadaEn() != null || h.getRespuestaIntentos() >= 5) return;

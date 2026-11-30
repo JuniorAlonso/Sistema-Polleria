@@ -480,3 +480,11 @@ test('tras subir el comprobante, "gracias" o "listo" reciben agradecimiento y no
     assert.match(respGracias, /gusto|avisaremos/i);
 });
 
+test('una pregunta que contiene "listo" en estado MENU no dispara agradecimiento ni dice que el pedido ya está para disfrutar', async () => {
+    const { bot } = montar();
+
+    const resp = await bot.procesar(mensajeTexto('En que tiempo aproximadamente estara listo', 'msg-tiempo'));
+    assert.doesNotMatch(resp, /disfrutes tu pedido/i);
+    assert.match(resp, /No entendí|menú|Consultar/i);
+});
+

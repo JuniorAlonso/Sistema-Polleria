@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "angular",
+  "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "dist/frontend-app/browser",
-  "cleanUrls": true,
+  "cleanUrls": false,
   "trailingSlash": false,
   "rewrites": [
     {
@@ -56,11 +56,11 @@
     },
     {
       "source": "/api/feedback",
-      "destination": "https://feedback-service-264198079598.us-central1.run.app/feedback"
+      "destination": "https://daiwprg3ilp4k3yhoxmfcqh43y0xgdhp.lambda-url.us-east-2.on.aws/feedback"
     },
     {
       "source": "/api/feedback/:path*",
-      "destination": "https://feedback-service-264198079598.us-central1.run.app/feedback/:path*"
+      "destination": "https://daiwprg3ilp4k3yhoxmfcqh43y0xgdhp.lambda-url.us-east-2.on.aws/feedback/:path*"
     },
     {
       "source": "/api/finanzas",
@@ -72,19 +72,19 @@
     },
     {
       "source": "/api/incidentes",
-      "destination": "https://incident-service-264198079598.us-central1.run.app/incidentes"
+      "destination": "https://b65vyckvtr2yll2ettak3p6xby0viwnz.lambda-url.us-east-2.on.aws/incidentes"
     },
     {
       "source": "/api/incidentes/:path*",
-      "destination": "https://incident-service-264198079598.us-central1.run.app/incidentes/:path*"
+      "destination": "https://b65vyckvtr2yll2ettak3p6xby0viwnz.lambda-url.us-east-2.on.aws/incidentes/:path*"
     },
     {
       "source": "/api/facturacion",
-      "destination": "https://facturacion-sunat-service-264198079598.us-central1.run.app/facturacion"
+      "destination": "https://uz5neikc7vyjgvl3dh62deonjm0pyhbm.lambda-url.us-east-2.on.aws/facturacion"
     },
     {
       "source": "/api/facturacion/:path*",
-      "destination": "https://facturacion-sunat-service-264198079598.us-central1.run.app/facturacion/:path*"
+      "destination": "https://uz5neikc7vyjgvl3dh62deonjm0pyhbm.lambda-url.us-east-2.on.aws/facturacion/:path*"
     },
     {
       "source": "/api/notificaciones",
@@ -144,11 +144,11 @@
     },
     {
       "source": "/feedback",
-      "destination": "https://feedback-service-264198079598.us-central1.run.app/feedback"
+      "destination": "https://daiwprg3ilp4k3yhoxmfcqh43y0xgdhp.lambda-url.us-east-2.on.aws/feedback"
     },
     {
       "source": "/feedback/:path*",
-      "destination": "https://feedback-service-264198079598.us-central1.run.app/feedback/:path*"
+      "destination": "https://daiwprg3ilp4k3yhoxmfcqh43y0xgdhp.lambda-url.us-east-2.on.aws/feedback/:path*"
     },
     {
       "source": "/finanzas",
@@ -160,19 +160,19 @@
     },
     {
       "source": "/incidentes",
-      "destination": "https://incident-service-264198079598.us-central1.run.app/incidentes"
+      "destination": "https://b65vyckvtr2yll2ettak3p6xby0viwnz.lambda-url.us-east-2.on.aws/incidentes"
     },
     {
       "source": "/incidentes/:path*",
-      "destination": "https://incident-service-264198079598.us-central1.run.app/incidentes/:path*"
+      "destination": "https://b65vyckvtr2yll2ettak3p6xby0viwnz.lambda-url.us-east-2.on.aws/incidentes/:path*"
     },
     {
       "source": "/facturacion",
-      "destination": "https://facturacion-sunat-service-264198079598.us-central1.run.app/facturacion"
+      "destination": "https://uz5neikc7vyjgvl3dh62deonjm0pyhbm.lambda-url.us-east-2.on.aws/facturacion"
     },
     {
       "source": "/facturacion/:path*",
-      "destination": "https://facturacion-sunat-service-264198079598.us-central1.run.app/facturacion/:path*"
+      "destination": "https://uz5neikc7vyjgvl3dh62deonjm0pyhbm.lambda-url.us-east-2.on.aws/facturacion/:path*"
     },
     {
       "source": "/notificaciones",
@@ -183,8 +183,48 @@
       "destination": "https://notification-service-264198079598.us-central1.run.app/api/notificaciones/:path*"
     },
     {
+      "source": "/admin",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/mozo",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/mozo/:path*",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/cocina",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/cocina/:path*",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/cajero",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/cajero/:path*",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/delivery",
+      "destination": "/index.csr.html"
+    },
+    {
+      "source": "/delivery/:path*",
+      "destination": "/index.csr.html"
+    },
+    {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/index.csr.html"
     }
   ],
   "headers": [

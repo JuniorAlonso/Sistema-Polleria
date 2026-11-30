@@ -15,7 +15,7 @@ import { agruparItemsPorRonda, esMesaParaCobrar, etiquetaEstadoComanda, horaDe, 
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4' },
   template: `
-            <div class="bg-[#14161a] w-full max-w-lg rounded-3xl border border-white/15 p-6 space-y-4 shadow-2xl">
+            <div class="bg-[#14161a] w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-white/15 p-6 space-y-4 shadow-2xl">
               
               <div class="flex justify-between items-start pb-3 border-b border-white/10">
                 <div>
@@ -161,6 +161,18 @@ import { agruparItemsPorRonda, esMesaParaCobrar, etiquetaEstadoComanda, horaDe, 
                           'text-emerald-400': comanda.estado === 'LISTO_COCINA'
                         }">{{ etiquetaEstadoComanda(comanda.estado) }}</span>
                       </div>
+                      @if (puedeAgregarRonda(comanda)) {
+                        <button
+                          type="button"
+                          (click)="iniciarComanda.emit(mesa())"
+                          class="mt-2 w-full py-2.5 px-3 rounded-xl bg-polleria-crimson/90 hover:bg-polleria-crimson text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <svg class="w-4 h-4 text-polleria-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+                          </svg>
+                          <span>Agregar más platos (Nueva ronda)</span>
+                        </button>
+                      }
                     } @else if (cargandoComanda()) {
                       <p class="text-slate-400 text-xs">Cargando comanda del servidor...</p>
                     } @else if (errorComanda()) {
@@ -320,6 +332,10 @@ export class MozoMesaModalComponent {
     }
     // En OrderAdapter.toOrderStatus('RECIBIDO') se mapea a 'PAGADO' (en cola de cocina).
     return comanda.estado === 'PAGADO' || comanda.estado === 'RECIBIDO';
+  }
+
+  puedeAgregarRonda(comanda: Order): boolean {
+    return !['COMPLETADO', 'ENTREGADO', 'CANCELADO', 'PEDIDO_FANTASMA'].includes(comanda.estado);
   }
 
   puedeSolicitarCuenta(): boolean {

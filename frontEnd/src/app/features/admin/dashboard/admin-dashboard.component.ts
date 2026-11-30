@@ -8,6 +8,7 @@ import { ProductsService } from '../../../core/services/products.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SalonService } from '../../../core/services/salon.service';
 import { PaymentService } from '../../../core/services/payment.service';
+import { FeedbackService } from '../../../core/services/feedback.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { MesaSalon } from '../../../core/models/table.model';
 import { AdminShellStore } from '../state/admin-shell.store';
@@ -160,6 +161,13 @@ const TAB_BY_SEGMENT: Record<string, DashboardTab> = {
               </svg>
               <span>Feedback</span>
             </div>
+            <span
+              data-testid="sidebar-feedback-count"
+              class="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs"
+              [class.animate-pulse]="feedbackService.reclamosPendientes().length > 0"
+            >
+              {{ feedbackService.reclamosPendientes().length }}
+            </span>
           </button>
 
           <button 
@@ -255,9 +263,9 @@ const TAB_BY_SEGMENT: Record<string, DashboardTab> = {
 
             <button 
               type="button"
-              (click)="ordersService.loadActiveOrders(); notify.showSuccess('Órdenes sincronizadas con el backend')"
+              (click)="ordersService.loadActiveOrders(); feedbackService.cargarReportes(); notify.showSuccess('Órdenes y reclamos sincronizados con el backend')"
               class="px-3 py-1.5 rounded-xl bg-polleria-gold/10 hover:bg-polleria-gold text-polleria-gold hover:text-slate-950 border border-polleria-gold/30 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow"
-              title="Refrescar órdenes manualmente"
+              title="Refrescar órdenes y reclamos manualmente"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -284,6 +292,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   readonly salonService = inject(SalonService);
   readonly paymentService = inject(PaymentService);
+  readonly feedbackService = inject(FeedbackService);
   readonly notify = inject(NotificationService);
   readonly router = inject(Router);
   readonly store = inject(AdminShellStore);
@@ -329,14 +338,21 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     this.paymentService.cargarPagos({ fecha: fechaHoyLima(), limit: 200 }).subscribe();
     this.productsService.loadProducts();
     this.salonService.cargarMesas();
+    this.feedbackService.cargarReportes();
 
     // Polling cada 2.5 seg para mantener actualizado el dashboard en tiempo real
     if (isPlatformBrowser(this.platformId)) {
+      let tick = 0;
       this.pollingSub = interval(2500).subscribe(() => {
         // Pestaña oculta: no se consulta el backend hasta que el usuario vuelva.
         if (typeof document !== 'undefined' && document.hidden) return;
+        tick++;
         this.ordersService.loadActiveOrders();
         this.paymentService.cargarPagos({ fecha: fechaHoyLima(), limit: 200 }).subscribe();
+        // Reclamos cada 5 seg (cada 2 ticks) para actualizar el contador y notificar nuevos reclamos
+        if (tick % 2 === 0) {
+          this.feedbackService.cargarReportes();
+        }
       });
     }
   }

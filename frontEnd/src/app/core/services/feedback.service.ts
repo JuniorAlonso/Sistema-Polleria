@@ -30,6 +30,9 @@ export class FeedbackService {
 
   private ws: WebSocket | null = null;
   private wsReconnectTimer: any = null;
+  private reportesInicializados = false;
+  private reportesConocidosIds = new Set<number>();
+  private reportesNuevosIds = new Set<number>();
 
   // Registro de feedback persistente por ordenId
   readonly reseniasPorOrden = signal<Record<number, { calificacion: number; comentario?: string; fecha?: string }>>({});
@@ -283,10 +286,46 @@ export class FeedbackService {
     if (estado) params = params.set('estado', estado);
     if (motivo) params = params.set('motivo', motivo);
 
+    const sinFiltros = !estado && !motivo;
+
     this.http.get<ReporteIncidencia[]>(`${this.API_URL}/feedback/admin/reportes`, { params }).pipe(
       tap(data => {
         this.cargaError.set(null);
-        this.reportes.set(data);
+        const lista = data || [];
+
+        if (sinFiltros) {
+          if (!this.reportesInicializados) {
+            lista.forEach(r => this.reportesConocidosIds.add(r.id));
+            this.reportesInicializados = true;
+          } else {
+            const nuevos = lista.filter(r => !this.reportesConocidosIds.has(r.id));
+            nuevos.forEach(r => {
+              this.reportesConocidosIds.add(r.id);
+              this.reportesNuevosIds.add(r.id);
+              this.nuevoReclamo$.next(r);
+            });
+            if (nuevos.length === 1) {
+              const r = nuevos[0];
+              const resumen = r.descripcion ? r.descripcion.slice(0, 90) : 'Revisa la sección de Reclamos & Reseñas.';
+              this.notify.showWarning(`Nuevo reclamo recibido (Orden #${r.ordenId})`, resumen);
+            } else if (nuevos.length > 1) {
+              this.notify.showWarning(
+                `${nuevos.length} nuevos reclamos recibidos`,
+                'Revisa la sección de Feedback → Reclamos & Reseñas.'
+              );
+            }
+          }
+        }
+
+        const enriquecidos = lista.map(r => {
+          const esPendiente = r.estado === 'ABIERTO' || r.estado === 'PENDIENTE' || r.estado === 'EN_REVISION';
+          if (!esPendiente) {
+            this.reportesNuevosIds.delete(r.id);
+          }
+          return this.reportesNuevosIds.has(r.id) ? { ...r, esNuevo: true } : r;
+        });
+
+        this.reportes.set(enriquecidos);
       }),
       catchError((err: unknown) => {
         this.cargaError.set(mensajeError(err, 'No se pudieron cargar los reclamos.'));
@@ -341,6 +380,7 @@ export class FeedbackService {
       { headers: { 'Idempotency-Key': idempotencyKey } }
     ).pipe(
       tap(resuelto => {
+        this.reportesNuevosIds.delete(id);
         this.reportes.update(prev => prev.map(r => r.id === id ? resuelto : r));
         this.notify.showSuccess(`Incidencia #${id} ${resuelto.estado.toLowerCase()}`);
       })

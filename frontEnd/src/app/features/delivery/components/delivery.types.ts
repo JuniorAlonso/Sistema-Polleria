@@ -1,1 +1,1 @@
-export type DeliveryTab = 'ENTREGAS_ACTIVAS' | 'MAPA_RUTA' | 'COBROS_RENDICION' | 'HISTORIAL';
+export type DeliveryTab = 'ENTREGAS_ACTIVAS' | 'COBROS_RENDICION' | 'HISTORIAL';

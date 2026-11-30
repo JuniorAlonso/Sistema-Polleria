@@ -63,8 +63,11 @@ export interface ProductCreateValues {
                   >
                     <option value="POLLOS_A_LA_BRASA">Pollos a la Brasa</option>
                     <option value="COMBOS_FAMILIARES">Combos Familiares</option>
-                    <option value="PIQUEOS_Y_BEBIDAS">Piqueos y Entradas</option>
+                    <option value="COMBOS_Y_PROMOCIONES">Promociones</option>
+                    <option value="PIQUEOS_Y_BEBIDAS">Parrillas y Piqueos</option>
+                    <option value="GUARNICIONES">Guarniciones</option>
                     <option value="BEBIDAS">Bebidas</option>
+                    <option value="POSTRES">Postres</option>
                   </select>
                 </div>
               </div>
